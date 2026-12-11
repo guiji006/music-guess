@@ -1,0 +1,130 @@
+/**
+ * 计时器：从第一次播放开始累计，暂停时冻结（本游戏暂停后不可继续播放）。
+ */
+export class Timer {
+    constructor({ onTick } = {}) {
+        this.onTick = onTick;
+        this.base = 0;
+        this.startedAt = 0;
+        this.running = false;
+        this.intervalId = null;
+    }
+
+    get elapsed() {
+        return this.base + (this.running ? performance.now() - this.startedAt : 0);
+    }
+
+    start() {
+        if (this.running) {
+            return;
+        }
+        this.startedAt = performance.now();
+        this.running = true;
+        this.emit();
+        this.intervalId = setInterval(() => this.emit(), 100);
+    }
+
+    stop() {
+        if (!this.running) {
+            return;
+        }
+        this.base += performance.now() - this.startedAt;
+        this.running = false;
+        this.clearInterval();
+    }
+
+    reset() {
+        this.stop();
+        this.base = 0;
+        this.emit();
+    }
+
+    emit() {
+        if (typeof this.onTick === 'function') {
+            this.onTick(this.elapsed);
+        }
+    }
+
+    clearInterval() {
+        if (this.intervalId != null) {
+            clearInterval(this.intervalId);
+            this.intervalId = null;
+        }
+    }
+}
+
+/**
+ * 包一层 <audio>：负责换题、播放、15 秒上限和异常兜底。
+ */
+export class GameAudio {
+    constructor(audio, handlers = {}) {
+        this.audio = audio;
+        this.handlers = handlers;
+        this.limit = 0;
+
+        audio.addEventListener('timeupdate', () => {
+            const current = audio.currentTime || 0;
+            if (typeof this.handlers.onTime === 'function') {
+                this.handlers.onTime(current, audio.duration || 0);
+            }
+            if (this.limit > 0 && current >= this.limit) {
+                const limit = this.limit;
+                this.limit = 0;
+                audio.pause();
+                try {
+                    audio.currentTime = limit;
+                } catch (e) {
+                    /* 某些浏览器在未加载完成时不允许 seek，忽略即可 */
+                }
+                if (typeof this.handlers.onLimit === 'function') {
+                    this.handlers.onLimit();
+                }
+            }
+        });
+
+        audio.addEventListener('ended', () => {
+            if (typeof this.handlers.onEnded === 'function') {
+                this.handlers.onEnded();
+            }
+        });
+
+        audio.addEventListener('error', () => {
+            if (typeof this.handlers.onError === 'function') {
+                this.handlers.onError(audio.error);
+            }
+        });
+    }
+
+    load(url) {
+        this.limit = 0;
+        this.audio.src = url;
+        this.audio.load();
+    }
+
+    setLimit(seconds) {
+        this.limit = Number(seconds) > 0 ? Number(seconds) : 0;
+    }
+
+    play() {
+        return this.audio.play();
+    }
+
+    pause() {
+        try {
+            this.audio.pause();
+        } catch (e) {
+            /* 忽略：还没开始播放时 pause 可能抛错 */
+        }
+    }
+
+    reset() {
+        this.limit = 0;
+        this.pause();
+        this.audio.removeAttribute('src');
+        try {
+            this.audio.load();
+        } catch (e) {
+            /* 忽略 */
+        }
+    }
+}

@@ -1,0 +1,29 @@
+server:
+  # 监听所有网卡，局域网内的手机才能访问（不要改成 localhost）
+  address: 0.0.0.0
+  port: ${PORT:8080}
+  tomcat:
+    uri-encoding: UTF-8
+
+spring:
+  application:
+    name: music-guess
+  web:
+    resources:
+      # 前端与音频都不做长缓存，改完刷新就是最新的
+      cache:
+        period: 0
+
+app:
+  # 题库目录：每个子文件夹 = 一个板块，子文件夹里的音频 = 题目
+  music-dir: ${MUSIC_DIR:music}
+  # 最高分等本地数据目录
+  data-dir: ${DATA_DIR:data}
+  # 难度模式：只播前 N 秒
+  preview-seconds: 15
+  # 一局多久没结束就回收（分钟）
+  session-ttl-minutes: 120
+
+logging:
+  level:
+    com.guesssong: INFO

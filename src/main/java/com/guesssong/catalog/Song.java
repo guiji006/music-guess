@@ -1,0 +1,14 @@
+package com.guesssong.catalog;
+
+/**
+ * 一首歌 = 一道题。title/artist 只保存在服务端，答完题才会返回给前端。
+ */
+public record Song(
+        String boardId,
+        String boardName,
+        String fileName,
+        String title,
+        String artist,
+        String audioUrl
+) {
+}

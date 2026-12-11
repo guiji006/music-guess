@@ -1,0 +1,170 @@
+package com.guesssong.game;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
+
+import com.guesssong.catalog.Board;
+import com.guesssong.catalog.MusicLibrary;
+import com.guesssong.catalog.MusicScanner;
+import com.guesssong.catalog.Song;
+import com.guesssong.config.AppProperties;
+import com.guesssong.score.HighScore;
+import com.guesssong.score.HighScoreStore;
+import com.guesssong.web.ApiExceptions.BadRequestException;
+import com.guesssong.web.ApiExceptions.ConflictException;
+import com.guesssong.web.ApiExceptions.NotFoundException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+
+/**
+ * 对局管理：抽题、作答、跳过、结算。全部状态在内存里。
+ */
+@Service
+public class GameService {
+
+    private static final Logger log = LoggerFactory.getLogger(GameService.class);
+
+    /** 一局最多多少题，防止手滑输入个 100000 */
+    private static final int MAX_QUESTIONS_PER_GAME = 100;
+
+    /** 客户端上报用时最多认 30 分钟，防止乱传 */
+    private static final long MAX_ELAPSED_MS = 30L * 60L * 1000L;
+
+    private final Map<String, GameSession> sessions = new ConcurrentHashMap<>();
+    private final MusicScanner scanner;
+    private final HighScoreStore highScores;
+    private final TitleMatcher titleMatcher;
+    private final AppProperties properties;
+
+    public GameService(MusicScanner scanner,
+                       HighScoreStore highScores,
+                       TitleMatcher titleMatcher,
+                       AppProperties properties) {
+        this.scanner = scanner;
+        this.highScores = highScores;
+        this.titleMatcher = titleMatcher;
+        this.properties = properties;
+    }
+
+    public GameSession create(String boardId, int count, GameMode mode) {
+        MusicLibrary library = scanner.scan();
+        Board board = library.board(boardId)
+                .orElseThrow(() -> new NotFoundException("板块不存在：" + boardId));
+
+        if (board.songs().isEmpty()) {
+            throw new BadRequestException("该板块还没有歌曲");
+        }
+        if (count < 1) {
+            throw new BadRequestException("题数至少为 1");
+        }
+        if (count > board.songs().size()) {
+            throw new BadRequestException("该板块只有 " + board.songs().size() + " 首歌，题数不能超过它");
+        }
+        if (count > MAX_QUESTIONS_PER_GAME) {
+            throw new BadRequestException("一局最多 " + MAX_QUESTIONS_PER_GAME + " 题");
+        }
+
+        List<Song> pool = new ArrayList<>(board.songs());
+        Collections.shuffle(pool, ThreadLocalRandom.current());
+        List<Question> questions = pool.subList(0, count).stream().map(Question::new).toList();
+
+        int limitSeconds = mode == GameMode.PREVIEW ? properties.getPreviewSeconds() : 0;
+        GameSession session = new GameSession(UUID.randomUUID().toString(), board, mode, limitSeconds, questions);
+        sessions.put(session.id(), session);
+
+        log.info("新对局 {}：板块「{}」，{} 题，模式 {}", session.id(), board.name(), count, mode.code());
+        return session;
+    }
+
+    public Question answer(String gameId, int index, String answer, long elapsedMs) {
+        GameSession session = requireSession(gameId);
+        Question question;
+        synchronized (session) {
+            if (session.allAnswered()) {
+                throw new ConflictException("这一局所有题目都已作答");
+            }
+            question = session.question(index);
+            if (question.answered()) {
+                throw new ConflictException("第 " + (index + 1) + " 题已经作答过了");
+            }
+
+            long safeElapsed = Math.max(0L, Math.min(elapsedMs, MAX_ELAPSED_MS));
+            boolean correct = titleMatcher.matches(answer, question.song().title());
+            int score = ScoreCalculator.score(correct, safeElapsed);
+            question.resolveAnswer(correct, safeElapsed, score);
+
+            log.info("对局 {} 第 {} 题：{}，用时 {}ms，得分 {}",
+                    gameId, index + 1, correct ? "答对" : "答错", safeElapsed, score);
+        }
+        return question;
+    }
+
+    public Question skip(String gameId, int index) {
+        GameSession session = requireSession(gameId);
+        Question question;
+        synchronized (session) {
+            question = session.question(index);
+            if (question.answered()) {
+                throw new ConflictException("第 " + (index + 1) + " 题已经作答过了");
+            }
+            question.resolveSkip(0L);
+            log.info("对局 {} 第 {} 题：跳过", gameId, index + 1);
+        }
+        return question;
+    }
+
+    public FinishedGame finish(String gameId) {
+        GameSession session = requireSession(gameId);
+        synchronized (session) {
+            if (!session.allAnswered()) {
+                throw new ConflictException("还有题目没有作答，无法结算");
+            }
+
+            int total = session.totalScore();
+            int totalPossible = session.questions().size() * 100;
+            boolean newRecord = highScores.submit(
+                    session.board().id(), total, totalPossible, session.questions().size(),
+                    session.mode().code(), Instant.now());
+
+            sessions.remove(gameId);
+            HighScore best = highScores.best(session.board().id()).orElse(null);
+            log.info("对局 {} 结算：总分 {} / {}，新纪录={}", gameId, total, totalPossible, newRecord);
+
+            return new FinishedGame(session, total, totalPossible, best, newRecord);
+        }
+    }
+
+    public GameSession requireSession(String gameId) {
+        GameSession session = sessions.get(gameId);
+        if (session == null) {
+            throw new NotFoundException("对局不存在或已经结束，请重新开一局");
+        }
+        return session;
+    }
+
+    @Scheduled(fixedDelay = 10 * 60 * 1000L)
+    public void evictExpiredSessions() {
+        Instant cutoff = Instant.now().minus(Duration.ofMinutes(Math.max(10, properties.getSessionTtlMinutes())));
+        int before = sessions.size();
+        sessions.entrySet().removeIf(entry -> entry.getValue().createdAt().isBefore(cutoff));
+        int removed = before - sessions.size();
+        if (removed > 0) {
+            log.info("回收过期对局 {} 个", removed);
+        }
+    }
+
+    /**
+     * 结算结果，控制器再转成接口 DTO。
+     */
+    public record FinishedGame(GameSession session, int total, int totalPossible, HighScore best, boolean newRecord) {
+    }
+}
