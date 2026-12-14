@@ -3,6 +3,13 @@ import { GameScreen } from './game.js';
 import { isSoundEnabled, toggleSound, playSfx } from './sfx.js';
 import { $, showScreen, escapeHtml, formatSeconds, toast } from './ui.js';
 
+const MODE_LABELS = {
+    normal: '猜歌名',
+    preview10: '急速抢答',
+    'guess-singer': '猜歌手',
+    'guess-era': '猜年代'
+};
+
 const game = new GameScreen({
     onFinished: renderResult,
     onExit: goHome
@@ -11,6 +18,7 @@ const game = new GameScreen({
 const state = {
     boards: [],
     board: null,
+    mode: 'normal',
     count: 10,
     custom: false,
     config: null,
@@ -22,10 +30,10 @@ const els = {};
 function init() {
     [
         'boardGrid', 'homeEmpty', 'homeError', 'refreshBoards', 'soundToggle', 'brandLink',
-        'startSheet', 'sheetTitle', 'sheetMeta', 'sheetClose', 'countOptions', 'customCountWrap',
-        'customCount', 'customCountHint', 'previewToggle', 'sheetError', 'startBtn',
-        'resultBoard', 'resultScore', 'resultSummary', 'resultBest', 'resultList',
-        'replayBtn', 'backHomeBtn', 'toast'
+        'startSheet', 'sheetTitle', 'sheetMeta', 'sheetClose', 'modeOptions', 'modeHint',
+        'countOptions', 'customCountWrap', 'customCount', 'customCountHint',
+        'sheetError', 'startBtn', 'resultBoard', 'resultScore', 'resultSummary', 'resultBest',
+        'resultList', 'replayBtn', 'backHomeBtn', 'toast'
     ].forEach(id => {
         els[id] = document.getElementById(id);
     });
@@ -66,6 +74,14 @@ function bindEvents() {
         }
     });
 
+    els.modeOptions.addEventListener('click', event => {
+        const chip = event.target.closest('.mode-chip');
+        if (!chip || chip.disabled) {
+            return;
+        }
+        selectMode(chip.dataset.mode);
+    });
+
     els.countOptions.addEventListener('click', event => {
         const chip = event.target.closest('.chip');
         if (!chip || chip.disabled) {
@@ -87,7 +103,7 @@ function bindEvents() {
     els.customCount.addEventListener('input', () => {
         const value = Number(els.customCount.value);
         if (Number.isFinite(value) && state.board) {
-            els.customCountHint.textContent = `1 - ${state.board.count}，当前 ${clampCount(value)}`;
+            els.customCountHint.textContent = `1 - ${availableCount()}，当前 ${clampCount(value)}`;
         }
     });
 
@@ -115,6 +131,23 @@ async function loadBoards(notify = false) {
     }
 }
 
+function bestLabel(board) {
+    const entries = Object.values(board.bestByMode || {});
+    if (!entries.length) {
+        return { text: '还没有成绩', empty: true };
+    }
+    let best = entries[0];
+    for (const item of entries) {
+        if (item.score > best.score) {
+            best = item;
+        }
+    }
+    return {
+        text: `最高 ${best.score} 分 · ${MODE_LABELS[best.mode] || best.mode}`,
+        empty: false
+    };
+}
+
 function renderBoards() {
     const boards = state.boards;
     els.homeEmpty.hidden = boards.length > 0;
@@ -124,18 +157,19 @@ function renderBoards() {
         return;
     }
 
-    els.boardGrid.innerHTML = boards.map((board, index) => `
+    els.boardGrid.innerHTML = boards.map((board, index) => {
+        const best = bestLabel(board);
+        return `
         <button class="board-card" type="button" data-index="${index}">
             <span class="board-cover" aria-hidden="true">${escapeHtml(Array.from(board.name)[0] || '♪')}</span>
             <span class="board-body">
                 <span class="board-name">${escapeHtml(board.name)}</span>
                 <span class="board-count">${board.count} 首歌</span>
-                <span class="board-best${board.best ? '' : ' is-empty'}">${board.best
-                    ? `最高 ${board.best.score} 分 · ${board.best.questionCount} 题`
-                    : '还没有成绩'}</span>
+                <span class="board-best${best.empty ? ' is-empty' : ''}">${escapeHtml(best.text)}</span>
             </span>
             <span class="board-arrow" aria-hidden="true">›</span>
-        </button>`).join('');
+        </button>`;
+    }).join('');
 
     els.boardGrid.querySelectorAll('.board-card').forEach(card => {
         card.addEventListener('click', () => openSheet(boards[Number(card.dataset.index)]));
@@ -146,40 +180,29 @@ function renderBoards() {
 
 function openSheet(board) {
     state.board = board;
-    state.config = state.config || null;
 
     els.sheetTitle.textContent = board.name;
-    els.sheetMeta.textContent = board.best
-        ? `共 ${board.count} 首歌 · 本板块最高 ${board.best.score} 分（${board.best.questionCount} 题）`
-        : `共 ${board.count} 首歌`;
-    els.previewToggle.checked = false;
     els.sheetError.hidden = true;
     els.startBtn.disabled = false;
     els.startBtn.textContent = '开始游戏';
 
-    els.customCount.max = String(board.count);
-    els.customCount.min = '1';
-    els.customCount.value = String(Math.min(10, board.count));
-    els.customCountHint.textContent = `1 - ${board.count}`;
-
-    els.countOptions.querySelectorAll('.chip').forEach(chip => {
-        const raw = chip.dataset.count;
-        chip.disabled = raw !== 'custom' && Number(raw) > board.count;
+    els.modeOptions.querySelectorAll('.mode-chip').forEach(chip => {
+        const mode = chip.dataset.mode;
+        chip.disabled = (mode === 'guess-singer' && board.singerCount === 0)
+            || (mode === 'guess-era' && board.eraCount === 0);
+        chip.classList.remove('is-selected');
     });
+    els.modeHint.hidden = true;
 
-    let defaultCount;
-    let custom = false;
-    if (board.count >= 10) {
-        defaultCount = 10;
-    } else if (board.count >= 5) {
-        defaultCount = 5;
-    } else {
-        defaultCount = board.count;
-        custom = true;
-        els.customCount.value = String(defaultCount);
+    selectMode('normal');
+
+    if (board.eraCount === 0) {
+        els.modeHint.textContent = '该板块无年代数据，猜年代不可用';
+        els.modeHint.hidden = false;
+    } else if (board.singerCount === 0) {
+        els.modeHint.textContent = '该板块没有可用的歌手信息，猜歌手不可用';
+        els.modeHint.hidden = false;
     }
-    els.customCountWrap.hidden = !custom;
-    applyCountSelection(defaultCount, custom);
 
     els.startSheet.hidden = false;
     document.body.classList.add('sheet-open');
@@ -188,6 +211,83 @@ function openSheet(board) {
 function closeSheet() {
     els.startSheet.hidden = true;
     document.body.classList.remove('sheet-open');
+}
+
+function selectMode(mode) {
+    state.mode = mode;
+    els.modeOptions.querySelectorAll('.mode-chip').forEach(chip => {
+        const selected = chip.dataset.mode === mode;
+        chip.classList.toggle('is-selected', selected);
+        chip.setAttribute('aria-pressed', String(selected));
+    });
+
+    if (mode === 'guess-era' && state.board && state.board.eraCount === 0) {
+        els.modeHint.textContent = '该板块无年代数据';
+        els.modeHint.hidden = false;
+    } else if (mode === 'guess-singer' && state.board && state.board.singerCount === 0) {
+        els.modeHint.textContent = '该板块没有可用的歌手信息';
+        els.modeHint.hidden = false;
+    } else {
+        els.modeHint.hidden = true;
+    }
+
+    refreshSheetMeta();
+    refreshCountOptions();
+}
+
+function availableCount() {
+    if (!state.board) {
+        return 0;
+    }
+    if (state.mode === 'guess-era') {
+        return state.board.eraCount;
+    }
+    if (state.mode === 'guess-singer') {
+        return state.board.singerCount;
+    }
+    return state.board.count;
+}
+
+function refreshSheetMeta() {
+    if (!state.board) {
+        return;
+    }
+    const available = availableCount();
+    const best = state.board.bestByMode ? state.board.bestByMode[state.mode] : null;
+    let text = `共 ${state.board.count} 首歌`;
+    if (state.mode === 'guess-era' || state.mode === 'guess-singer') {
+        text += ` · 本模式可用 ${available} 首`;
+    }
+    text += best
+        ? ` · 最高 ${best.score} 分（${best.questionCount} 题）`
+        : ' · 还没有成绩';
+    els.sheetMeta.textContent = text;
+}
+
+function refreshCountOptions() {
+    const max = availableCount();
+    els.customCount.max = String(Math.max(1, max));
+    els.customCount.min = '1';
+    els.customCountHint.textContent = `1 - ${max}`;
+
+    els.countOptions.querySelectorAll('.chip').forEach(chip => {
+        const raw = chip.dataset.count;
+        chip.disabled = raw !== 'custom' && Number(raw) > max;
+    });
+
+    let defaultCount;
+    let custom = false;
+    if (max >= 10) {
+        defaultCount = 10;
+    } else if (max >= 5) {
+        defaultCount = 5;
+    } else {
+        defaultCount = Math.max(1, max);
+        custom = true;
+    }
+    els.customCount.value = String(defaultCount);
+    els.customCountWrap.hidden = !custom;
+    applyCountSelection(defaultCount, custom);
 }
 
 function applyCountSelection(value, custom) {
@@ -205,7 +305,7 @@ function applyCountSelection(value, custom) {
 }
 
 function clampCount(value) {
-    const max = state.board ? state.board.count : 1;
+    const max = Math.max(1, availableCount());
     const number = Math.floor(Number(value));
     if (!Number.isFinite(number)) {
         return 1;
@@ -217,6 +317,13 @@ async function startSelected() {
     if (!state.board || state.starting) {
         return;
     }
+    const max = availableCount();
+    if (max < 1) {
+        els.sheetError.textContent = state.mode === 'guess-era' ? '该板块无年代数据' : '该模式没有可用歌曲';
+        els.sheetError.hidden = false;
+        return;
+    }
+
     const count = state.custom ? clampCount(els.customCount.value) : state.count;
     if (count < 1) {
         els.sheetError.textContent = '题数至少为 1';
@@ -227,7 +334,7 @@ async function startSelected() {
     state.config = {
         boardId: state.board.id,
         count,
-        mode: els.previewToggle.checked ? 'preview15' : 'normal'
+        mode: state.mode
     };
 
     state.starting = true;
@@ -259,8 +366,8 @@ async function replay() {
 /* ==================== 结果页 ==================== */
 
 function renderResult(data) {
-    els.resultBoard.textContent = `${data.boardName} · ${data.questionCount} 题`
-        + (data.mode === 'preview15' ? ' · 15 秒模式' : '');
+    const modeLabel = MODE_LABELS[data.mode] || data.mode;
+    els.resultBoard.textContent = `${data.boardName} · ${data.questionCount} 题 · ${modeLabel}`;
 
     els.resultScore.textContent = String(data.total);
     const wrong = data.questionCount - data.correctCount - data.skippedCount;
@@ -268,9 +375,9 @@ function renderResult(data) {
         `满分 ${data.totalPossible} · 答对 ${data.correctCount} · 答错 ${wrong} · 跳过 ${data.skippedCount}`;
 
     if (data.newRecord) {
-        els.resultBest.innerHTML = `<span class="record-badge">新纪录</span> 本板块最高分 ${data.best ? data.best.score : data.total} 分`;
+        els.resultBest.innerHTML = `<span class="record-badge">新纪录</span> 本模式最高分 ${data.best ? data.best.score : data.total} 分`;
     } else if (data.best) {
-        els.resultBest.textContent = `本板块最高分 ${data.best.score} 分（${data.best.questionCount} 题）`;
+        els.resultBest.textContent = `本模式最高分 ${data.best.score} 分（${data.best.questionCount} 题）`;
     } else {
         els.resultBest.textContent = '';
     }
@@ -279,15 +386,24 @@ function renderResult(data) {
         const modifier = item.skipped ? 'is-skipped' : (item.correct ? 'is-correct' : 'is-wrong');
         const icon = item.skipped ? '跳' : (item.correct ? '✓' : '✗');
         const time = item.skipped ? '跳过' : `用时 ${formatSeconds(item.elapsedMs)}`;
+        const continueTag = item.usedContinue
+            ? ` · 继续听 ${item.continueCount} 次`
+            : '';
+        let secondary = item.artist || '未知歌手';
+        if (item.answerKind === 'artist') {
+            secondary = `《${item.title}》`;
+        } else if (item.answerKind === 'era') {
+            secondary = `《${item.title}》${item.artist ? ' · ' + item.artist : ''}`;
+        }
         return `
             <li class="result-item ${modifier}">
                 <span class="result-icon" aria-hidden="true">${icon}</span>
                 <span class="result-song">
-                    <span class="result-title">${escapeHtml(item.title)}</span>
-                    <span class="result-artist">${escapeHtml(item.artist || '未知歌手')}</span>
+                    <span class="result-title">${escapeHtml(item.correctAnswer)}</span>
+                    <span class="result-artist">${escapeHtml(secondary)}</span>
                 </span>
                 <span class="result-nums">
-                    <span class="result-time">${time}</span>
+                    <span class="result-time">${time}${continueTag}</span>
                     <strong class="result-points">${item.score} 分</strong>
                 </span>
             </li>`;
@@ -297,7 +413,6 @@ function renderResult(data) {
     if (data.newRecord) {
         playSfx('correct');
     }
-    // 后台刷新首页里的最高分
     loadBoards();
 }
 

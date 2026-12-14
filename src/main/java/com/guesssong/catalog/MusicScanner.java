@@ -8,9 +8,11 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.text.Collator;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 
 import com.guesssong.config.AppProperties;
@@ -21,7 +23,7 @@ import org.springframework.web.util.UriUtils;
 
 /**
  * 扫描 music/ 目录：每个一级子文件夹是一个板块，里面的音频文件是题目。
- * 文件名约定「歌名 - 歌手.mp3」，分隔符是「空格 + 减号 + 空格」。
+ * 文件名约定「歌名 - 歌手.mp3」或「歌名 - 歌手 - 年代.mp3」。
  */
 @Component
 public class MusicScanner {
@@ -31,8 +33,8 @@ public class MusicScanner {
     /** 支持的音频扩展名（小写） */
     private static final Set<String> AUDIO_EXTENSIONS = Set.of("mp3", "wav", "m4a", "ogg");
 
-    /** 文件名里的「歌名 - 歌手」分隔符 */
-    private static final String TITLE_ARTIST_SEPARATOR = " - ";
+    /** 文件名里的分隔符：「空格 + 减号 + 空格」 */
+    private static final String SEPARATOR = " - ";
 
     private final AppProperties properties;
     private volatile String lastSummary;
@@ -108,19 +110,12 @@ public class MusicScanner {
                     continue;
                 }
 
-                String title = base;
-                String artist = "";
-                int separator = base.lastIndexOf(TITLE_ARTIST_SEPARATOR);
-                if (separator > 0) {
-                    String parsedTitle = base.substring(0, separator).trim();
-                    String parsedArtist = base.substring(separator + TITLE_ARTIST_SEPARATOR.length()).trim();
-                    if (!parsedTitle.isEmpty()) {
-                        title = parsedTitle;
-                        artist = parsedArtist;
-                    }
+                ParsedName parsed = parseName(base);
+                if (parsed == null) {
+                    continue;
                 }
-
-                songs.add(new Song(boardName, boardName, fileName, title, artist, audioUrl(boardName, fileName)));
+                songs.add(new Song(boardName, boardName, fileName, parsed.title(), parsed.artist(),
+                        parsed.eraCode(), parsed.eraLabel(), audioUrl(boardName, fileName)));
             }
         } catch (IOException e) {
             log.warn("读取板块目录失败 {}：{}", boardDir, e.getMessage());
@@ -130,6 +125,41 @@ public class MusicScanner {
         collator.setStrength(Collator.PRIMARY);
         songs.sort(Comparator.comparing(Song::title, collator).thenComparing(Song::fileName));
         return songs;
+    }
+
+    /**
+     * 「歌名 - 歌手」或「歌名 - 歌手 - 年代」。
+     * 最后一段能解析成年代时作为年代，第一段是歌名，中间全部拼回歌手
+     * （这样歌手里带「 - 」也不会被截断）。
+     */
+    static ParsedName parseName(String base) {
+        List<String> parts = new ArrayList<>(Arrays.stream(base.split(java.util.regex.Pattern.quote(SEPARATOR)))
+                .map(String::trim)
+                .filter(part -> !part.isEmpty())
+                .toList());
+        if (parts.isEmpty()) {
+            return null;
+        }
+
+        String eraCode = null;
+        String eraLabel = null;
+        if (parts.size() >= 3) {
+            Optional<EraBucket> era = EraParser.parse(parts.get(parts.size() - 1));
+            if (era.isPresent()) {
+                eraCode = era.get().code();
+                eraLabel = era.get().label();
+                parts.remove(parts.size() - 1);
+            }
+        }
+
+        String title = parts.get(0);
+        String artist = parts.size() > 1
+                ? String.join(SEPARATOR, parts.subList(1, parts.size()))
+                : "";
+        return new ParsedName(title, artist, eraCode, eraLabel);
+    }
+
+    record ParsedName(String title, String artist, String eraCode, String eraLabel) {
     }
 
     private String audioUrl(String boardName, String fileName) {

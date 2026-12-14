@@ -58,12 +58,12 @@ public class LanAddressReporter implements ApplicationListener<ApplicationReadyE
         if (urls.isEmpty()) {
             log.info("  没找到局域网 IPv4 地址，请确认电脑已联网。");
         } else {
-            log.info("  手机浏览器输入下面地址（与电脑连同一个 Wi-Fi / 热点）:");
+            log.info("  手机浏览器输入下面地址（与电脑在同一个局域网：同一 Wi-Fi、同一路由器或热点）:");
             for (String url : urls) {
                 log.info("    {}", url);
             }
         }
-        log.info("  本机访问: http://localhost:{}", port);
+        log.info("  本机访问: http://{}:{}", InetAddress.getLoopbackAddress().getHostAddress(), port);
         log.info("------------------------------------------------------------");
         log.info("  题库目录: {}", scanner.musicRoot());
         log.info("  已扫描到: {} 个板块 / {} 首歌", library.boards().size(), library.totalSongs());
@@ -71,7 +71,7 @@ public class LanAddressReporter implements ApplicationListener<ApplicationReadyE
         if (library.totalSongs() == 0) {
             log.info("  题库是空的：把音频放进 {}/板块名/ 后刷新页面即可", scanner.musicRoot());
         }
-        log.info("  手机打不开？检查是否同一 Wi-Fi，并放行 TCP {} 端口", port);
+        log.info("  手机打不开？检查是否在同一局域网，并放行 TCP {} 端口", port);
         log.info("============================================================");
         log.info("");
     }

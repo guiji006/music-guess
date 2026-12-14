@@ -11,8 +11,8 @@ public class AppProperties {
     /** 数据目录（最高分 JSON），默认相对项目根目录的 data/ */
     private String dataDir = "data";
 
-    /** 难度模式只播放前多少秒 */
-    private int previewSeconds = 15;
+    /** 急速抢答模式只播放前多少秒 */
+    private int previewSeconds = 10;
 
     /** 对局多久没结束就回收 */
     private int sessionTtlMinutes = 120;

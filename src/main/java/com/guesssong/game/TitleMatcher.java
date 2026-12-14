@@ -9,7 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * 歌名判定：忽略空格、大小写、全角/半角、简繁差异；歌手不参与判定。
+ * 文本归一化：忽略空格、大小写、全角/半角、简繁差异；歌名和歌手判定共用。
  */
 @Component
 public class TitleMatcher {
@@ -37,7 +37,7 @@ public class TitleMatcher {
     /**
      * 去空白 + 小写 + NFKC（全角字母数字/标点转半角）。
      */
-    static String normalize(String text) {
+    public static String normalize(String text) {
         if (text == null) {
             return "";
         }

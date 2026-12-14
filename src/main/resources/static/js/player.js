@@ -31,6 +31,8 @@ export class Timer {
         this.base += performance.now() - this.startedAt;
         this.running = false;
         this.clearInterval();
+        // 停止时补一次渲染，避免最后一次 tick 与暂停之间的显示落后
+        this.emit();
     }
 
     reset() {
@@ -54,7 +56,7 @@ export class Timer {
 }
 
 /**
- * 包一层 <audio>：负责换题、播放、15 秒上限和异常兜底。
+ * 包一层 <audio>：负责换题、播放、急速抢答时长上限和异常兜底。
  */
 export class GameAudio {
     constructor(audio, handlers = {}) {

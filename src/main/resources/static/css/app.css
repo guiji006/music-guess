@@ -1,19 +1,34 @@
 :root {
-    --bg: #0a1120;
-    --bg-soft: #111a2d;
-    --card: #151f34;
-    --card-2: #1b2740;
-    --line: #26344f;
-    --text: #e9effc;
-    --muted: #97a5bf;
-    --primary: #4f7cff;
-    --primary-2: #8b5cff;
-    --ok: #2fd6a5;
-    --bad: #ff6373;
-    --warn: #ffb547;
-    --radius: 18px;
+    --bg: #0F1115;
+    --bg-soft: #14171E;
+    --card: #1A1E26;
+    --card-2: #1A1E26;
+    --line: rgba(255, 255, 255, 0.06);
+    --text: #E8E6E1;
+    --muted: #8B8F98;
+    --primary: #C9A96A;
+    --primary-2: #C9A96A;
+    --ok: #4CAF7D;
+    --bad: #D9534F;
+    --warn: #C9A96A;
+    --radius: 16px;
     --gap: 14px;
     --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+    /* 全站金色主题（60-30-10），下面 g-* 变量供游戏屏复用 */
+    --g-bg: #0F1115;
+    --g-surface: #1A1E26;
+    --g-accent: #C9A96A;
+    --g-text: #E8E6E1;
+    --g-muted: #8B8F98;
+    --g-border: rgba(255, 255, 255, 0.06);
+    --g-ok: #4CAF7D;
+    --g-bad: #D9534F;
+    --g-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+    --g-input: #14171E;
+    --g-accent-soft: #E4CB93;
+    --g-on-accent: #0F1115;
+    --g-accent-rgb: 201, 169, 106;
 }
 
 * {
@@ -32,10 +47,7 @@ body {
     margin: 0;
     min-height: 100vh;
     min-height: 100dvh;
-    background:
-        radial-gradient(900px 500px at 15% -10%, rgba(79, 124, 255, 0.22), transparent 60%),
-        radial-gradient(700px 420px at 95% 0%, rgba(139, 92, 255, 0.18), transparent 60%),
-        var(--bg);
+    background: var(--bg);
     color: var(--text);
     font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
     line-height: 1.5;
@@ -59,7 +71,7 @@ code {
     padding: 16px 16px calc(28px + var(--safe-bottom));
 }
 
-/* ==================== 顶栏 ==================== */
+/* ==================== 椤舵爮 ==================== */
 
 .topbar {
     display: flex;
@@ -86,7 +98,7 @@ code {
     background: linear-gradient(135deg, var(--primary), var(--primary-2));
     font-size: 20px;
     font-weight: 700;
-    box-shadow: 0 8px 24px rgba(79, 124, 255, 0.35);
+    box-shadow: 0 8px 24px rgba(201, 169, 106, 0.35);
 }
 
 .brand-text {
@@ -130,7 +142,7 @@ code {
     opacity: 0.6;
 }
 
-/* ==================== 通用 ==================== */
+/* ==================== 閫氱敤 ==================== */
 
 h1, h2, p {
     margin: 0;
@@ -177,7 +189,7 @@ h1, h2, p {
     opacity: 0.7;
 }
 
-/* ==================== 板块卡片 ==================== */
+/* ==================== 鏉垮潡鍗＄墖 ==================== */
 
 .board-grid {
     display: grid;
@@ -210,7 +222,7 @@ h1, h2, p {
 }
 
 .board-card:hover {
-    border-color: rgba(79, 124, 255, 0.6);
+    border-color: rgba(201, 169, 106, 0.6);
 }
 
 .board-card:active {
@@ -227,7 +239,7 @@ h1, h2, p {
     font-size: 22px;
     font-weight: 700;
     color: #fff;
-    background: linear-gradient(135deg, rgba(79, 124, 255, 0.85), rgba(139, 92, 255, 0.85));
+    background: linear-gradient(135deg, rgba(201, 169, 106, 0.85), rgba(201, 169, 106, 0.85));
 }
 
 .board-body {
@@ -329,10 +341,10 @@ h1, h2, p {
     align-items: center;
     padding: 4px 10px;
     border-radius: 999px;
-    background: rgba(79, 124, 255, 0.16);
-    color: #b8c8ff;
+    background: rgba(201, 169, 106, 0.16);
+    color: #E4CB93;
     font-size: 12px;
-    border: 1px solid rgba(79, 124, 255, 0.28);
+    border: 1px solid rgba(201, 169, 106, 0.28);
 }
 
 .pill-warn {
@@ -380,7 +392,7 @@ h1, h2, p {
     display: grid;
     place-items: center;
     cursor: pointer;
-    box-shadow: 0 14px 34px rgba(79, 124, 255, 0.42);
+    box-shadow: 0 14px 34px rgba(201, 169, 106, 0.42);
     transition: transform 0.12s;
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
@@ -402,10 +414,10 @@ h1, h2, p {
 
 @keyframes pulse {
     0%, 100% {
-        box-shadow: 0 14px 34px rgba(79, 124, 255, 0.42);
+        box-shadow: 0 14px 34px rgba(201, 169, 106, 0.42);
     }
     50% {
-        box-shadow: 0 14px 44px rgba(139, 92, 255, 0.75);
+        box-shadow: 0 14px 44px rgba(201, 169, 106, 0.75);
     }
 }
 
@@ -465,7 +477,7 @@ h1, h2, p {
     border: 1px solid var(--line);
     background: var(--bg-soft);
     color: var(--text);
-    font-size: 16px; /* 16px 以下 iOS 会自动放大页面 */
+    font-size: 16px; /* 16px 浠ヤ笅 iOS 浼氳嚜鍔ㄦ斁澶ч〉闈?*/
     font-family: inherit;
     outline: none;
     transition: border-color 0.15s, box-shadow 0.15s;
@@ -473,7 +485,7 @@ h1, h2, p {
 
 .text-input:focus {
     border-color: var(--primary);
-    box-shadow: 0 0 0 3px rgba(79, 124, 255, 0.22);
+    box-shadow: 0 0 0 3px rgba(201, 169, 106, 0.22);
 }
 
 .text-input:disabled {
@@ -530,7 +542,7 @@ h1, h2, p {
 .btn-primary {
     background: linear-gradient(135deg, var(--primary), var(--primary-2));
     color: #fff;
-    box-shadow: 0 10px 24px rgba(79, 124, 255, 0.28);
+    box-shadow: 0 10px 24px rgba(201, 169, 106, 0.28);
 }
 
 .btn-ghost {
@@ -619,7 +631,7 @@ h1, h2, p {
     color: var(--muted);
 }
 
-/* ==================== 结果页 ==================== */
+/* ==================== 缁撴灉椤?==================== */
 
 #screenResult {
     max-width: 680px;
@@ -648,7 +660,7 @@ h1, h2, p {
 
 .result-total span {
     font-size: clamp(56px, 14vw, 76px);
-    background: linear-gradient(135deg, #fff, #b8c8ff);
+    background: linear-gradient(135deg, #fff, #E4CB93);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
@@ -792,7 +804,7 @@ h1, h2, p {
     }
 }
 
-/* ==================== 开局弹层 ==================== */
+/* ==================== 寮€灞€寮瑰眰 ==================== */
 
 .sheet {
     position: fixed;
@@ -912,8 +924,8 @@ h1, h2, p {
 
 .chip.is-selected {
     border-color: var(--primary);
-    background: rgba(79, 124, 255, 0.18);
-    color: #cfdaff;
+    background: rgba(201, 169, 106, 0.18);
+    color: #F0DDB2;
 }
 
 .chip:disabled {
@@ -1018,7 +1030,7 @@ h1, h2, p {
     transform: translate(-50%, 0);
 }
 
-/* ==================== 可访问性 ==================== */
+/* ==================== 鍙闂€?==================== */
 
 :focus-visible {
     outline: 2px solid var(--primary);
@@ -1033,4 +1045,340 @@ h1, h2, p {
         animation-iteration-count: 1 !important;
         transition-duration: 0.001ms !important;
     }
+}
+
+/* ==================== 游戏屏金色主题（60-30-10） ==================== */
+
+body.is-game {
+    background: var(--g-bg);
+}
+
+body.is-game .brand-logo {
+    background: linear-gradient(135deg, var(--g-accent), var(--g-accent-soft));
+    color: var(--g-on-accent);
+    box-shadow: 0 8px 24px rgba(var(--g-accent-rgb), 0.25);
+}
+
+body.is-game .brand-text small {
+    color: var(--g-muted);
+}
+
+body.is-game .icon-btn {
+    background: var(--g-surface);
+    border-color: var(--g-border);
+    color: var(--g-text);
+}
+
+#screenGame {
+    --bg: var(--g-bg);
+    --bg-soft: #14171E;
+    --card: var(--g-surface);
+    --card-2: var(--g-surface);
+    --line: var(--g-border);
+    --text: var(--g-text);
+    --muted: var(--g-muted);
+    --primary: var(--g-accent);
+    --primary-2: var(--g-accent);
+    --ok: var(--g-ok);
+    --bad: var(--g-bad);
+    --warn: var(--g-accent);
+}
+
+#screenGame .audio-stage,
+#screenGame .answer,
+#screenGame .reveal {
+    border-radius: 16px;
+    border: 1px solid var(--g-border);
+    background: var(--g-surface);
+    box-shadow: var(--g-shadow);
+    padding: 24px;
+}
+
+#screenGame .audio-stage {
+    gap: 14px;
+}
+
+#screenGame .play-btn {
+    width: 96px;
+    height: 96px;
+    background: linear-gradient(135deg, var(--g-accent), var(--g-accent-soft));
+    color: var(--g-on-accent);
+    box-shadow: 0 14px 34px rgba(var(--g-accent-rgb), 0.28);
+    transition: transform 0.18s ease;
+}
+
+#screenGame .play-btn.is-playing {
+    animation: none;
+    box-shadow: 0 14px 38px rgba(var(--g-accent-rgb), 0.34);
+}
+
+#screenGame .play-hint,
+#screenGame .hint,
+#screenGame .field-label,
+#screenGame .audio-meta,
+#screenGame .game-progress {
+    color: var(--g-muted);
+}
+
+#screenGame .timer {
+    color: var(--g-accent);
+    font-size: 30px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.5px;
+    min-width: 96px;
+    text-align: right;
+}
+
+#screenGame .progress {
+    height: 4px;
+    background: rgba(255, 255, 255, 0.07);
+}
+
+#screenGame .progress-fill {
+    background: var(--g-accent);
+}
+
+#screenGame .pill {
+    background: rgba(var(--g-accent-rgb), 0.12);
+    border-color: rgba(var(--g-accent-rgb), 0.28);
+    color: var(--g-accent);
+}
+
+#screenGame .answer {
+    gap: 12px;
+}
+
+#screenGame .text-input {
+    border-radius: 10px;
+    border-color: var(--g-border);
+    background: var(--g-input);
+    color: var(--g-text);
+}
+
+#screenGame .text-input:focus {
+    border-color: var(--g-accent);
+    box-shadow: 0 0 0 3px rgba(var(--g-accent-rgb), 0.18);
+}
+
+#screenGame .btn {
+    border-radius: 12px;
+}
+
+#screenGame .btn-primary {
+    background: var(--g-accent);
+    color: var(--g-on-accent);
+    box-shadow: 0 10px 24px rgba(var(--g-accent-rgb), 0.22);
+}
+
+#screenGame .btn-secondary {
+    background: transparent;
+    border: 1px solid rgba(var(--g-accent-rgb), 0.55);
+    color: var(--g-accent);
+}
+
+#screenGame .btn-secondary:hover:not(:disabled) {
+    background: rgba(var(--g-accent-rgb), 0.08);
+}
+
+#screenGame .answer-actions {
+    display: flex;
+    flex-direction: row;
+    gap: 12px;
+}
+
+#screenGame .answer-actions .btn {
+    flex: 1;
+    min-width: 0;
+}
+
+#screenGame #skipBtn {
+    width: 100%;
+    margin-top: 12px;
+    min-height: 44px;
+    background: transparent;
+    border: 1px solid var(--g-border);
+    color: var(--g-muted);
+    font-weight: 500;
+}
+
+#screenGame #skipBtn:hover:not(:disabled) {
+    border-color: rgba(255, 255, 255, 0.14);
+    color: var(--g-text);
+}
+
+#screenGame .era-choices {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+#screenGame .era-option {
+    min-height: 58px;
+    padding: 8px 6px;
+    border-radius: 12px;
+    border: 1px solid var(--g-border);
+    background: var(--g-input);
+    color: var(--g-text);
+    font-family: inherit;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: border-color 0.15s ease;
+}
+
+#screenGame .era-option span {
+    font-size: 17px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+#screenGame .era-option small {
+    color: var(--g-muted);
+    font-size: 11px;
+}
+
+#screenGame .era-option:hover:not(:disabled) {
+    border-color: rgba(var(--g-accent-rgb), 0.55);
+}
+
+#screenGame .era-option:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+#screenGame .reveal {
+    animation-duration: 0.18s;
+}
+
+#screenGame .reveal-score {
+    color: var(--g-accent);
+    font-variant-numeric: tabular-nums;
+}
+
+#screenGame .reveal-verdict.ok {
+    color: var(--g-ok);
+}
+
+#screenGame .reveal-verdict.bad {
+    color: var(--g-bad);
+}
+
+#screenGame .reveal-label {
+    color: var(--g-muted);
+}
+
+#screenGame .reveal-title {
+    color: var(--g-text);
+    font-size: 24px;
+}
+
+#screenGame .reveal-artist {
+    color: var(--g-muted);
+}
+
+#screenGame .quit,
+#screenGame .link-btn {
+    color: var(--g-muted);
+}
+
+#screenGame #quitBtn.is-armed {
+    color: var(--g-bad);
+}
+
+#screenGame .btn:disabled {
+    opacity: 0.38;
+}
+
+/* 开局面板：模式选择（保持原有蓝色系，等游戏屏确认后再统一铺开） */
+.mode-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+@media (min-width: 560px) {
+    .mode-options {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+.mode-chip {
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 15px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+
+.mode-chip.is-selected {
+    border-color: var(--primary);
+    background: rgba(201, 169, 106, 0.18);
+    color: #F0DDB2;
+}
+
+.mode-chip:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.result-time {
+    white-space: normal;
+}
+
+/* ==================== 全站金色主题收口 ==================== */
+
+.btn-primary,
+.brand-logo,
+.board-cover {
+    color: var(--g-on-accent);
+}
+
+.board-card {
+    transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+@media (hover: hover) {
+    .board-card:hover {
+        transform: translateY(-3px);
+        border-color: rgba(var(--g-accent-rgb), 0.55);
+    }
+}
+
+.result-total span {
+    background: linear-gradient(135deg, var(--g-accent), var(--g-accent-soft));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.result-total small {
+    color: var(--g-muted);
+}
+
+.result-item {
+    border-left-width: 3px;
+}
+
+.result-item.is-correct {
+    border-left-color: var(--g-ok);
+}
+
+.result-item.is-wrong {
+    border-left-color: var(--g-bad);
+}
+
+.result-item.is-skipped {
+    border-left-color: var(--g-muted);
 }

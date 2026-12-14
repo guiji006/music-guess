@@ -36,6 +36,7 @@ class MusicScannerTest {
 
         Files.writeString(musicDir.resolve("华语经典").resolve("七里香 - 周杰伦.mp3"), "x");
         Files.writeString(musicDir.resolve("华语经典").resolve("夜曲 - 周杰伦.WAV"), "x");
+        Files.writeString(musicDir.resolve("华语经典").resolve("晴天 - 周杰伦 - 2004.mp3"), "x");
         Files.writeString(musicDir.resolve("动漫歌曲").resolve("only title.ogg"), "x");
         Files.writeString(musicDir.resolve("动漫歌曲").resolve("封面.jpg"), "x");
         Files.writeString(musicDir.resolve("封面.jpg"), "x");
@@ -54,7 +55,7 @@ class MusicScannerTest {
 
         assertThat(library.boards()).extracting(Board::name)
                 .containsExactlyInAnyOrder("华语经典", "动漫歌曲");
-        assertThat(library.totalSongs()).isEqualTo(3);
+        assertThat(library.totalSongs()).isEqualTo(4);
     }
 
     @Test
@@ -72,6 +73,22 @@ class MusicScannerTest {
     }
 
     @Test
+    @DisplayName("第三段是年代时，歌名/歌手不会被年份污染")
+    void shouldParseEraSegment() {
+        MusicLibrary library = scanner.scan();
+        Board board = library.board("华语经典").orElseThrow();
+
+        Song qingtian = board.songs().stream().filter(s -> s.title().equals("晴天")).findFirst().orElseThrow();
+        assertThat(qingtian.artist()).isEqualTo("周杰伦");
+        assertThat(qingtian.eraCode()).isEqualTo("00s");
+        assertThat(qingtian.eraLabel()).isEqualTo("00年代");
+        assertThat(qingtian.hasEra()).isTrue();
+
+        Song qilixiang = board.songs().stream().filter(s -> s.title().equals("七里香")).findFirst().orElseThrow();
+        assertThat(qilixiang.eraCode()).isNull();
+    }
+
+    @Test
     @DisplayName("没有分隔符时整个文件名当歌名")
     void shouldFallbackWhenNoSeparator() {
         MusicLibrary library = scanner.scan();
@@ -81,6 +98,7 @@ class MusicScannerTest {
         Song song = board.songs().get(0);
         assertThat(song.title()).isEqualTo("only title");
         assertThat(song.artist()).isEmpty();
+        assertThat(song.eraCode()).isNull();
     }
 
     @Test

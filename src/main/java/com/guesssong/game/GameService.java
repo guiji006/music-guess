@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
 import com.guesssong.catalog.Board;
+import com.guesssong.catalog.EraBucket;
 import com.guesssong.catalog.MusicLibrary;
 import com.guesssong.catalog.MusicScanner;
 import com.guesssong.catalog.Song;
@@ -39,19 +40,25 @@ public class GameService {
     /** 客户端上报用时最多认 30 分钟，防止乱传 */
     private static final long MAX_ELAPSED_MS = 30L * 60L * 1000L;
 
+    /** 继续听次数的合理上限，防止乱传 */
+    private static final int MAX_CONTINUE_COUNT = 99;
+
     private final Map<String, GameSession> sessions = new ConcurrentHashMap<>();
     private final MusicScanner scanner;
     private final HighScoreStore highScores;
     private final TitleMatcher titleMatcher;
+    private final ArtistMatcher artistMatcher;
     private final AppProperties properties;
 
     public GameService(MusicScanner scanner,
                        HighScoreStore highScores,
                        TitleMatcher titleMatcher,
+                       ArtistMatcher artistMatcher,
                        AppProperties properties) {
         this.scanner = scanner;
         this.highScores = highScores;
         this.titleMatcher = titleMatcher;
+        this.artistMatcher = artistMatcher;
         this.properties = properties;
     }
 
@@ -63,29 +70,38 @@ public class GameService {
         if (board.songs().isEmpty()) {
             throw new BadRequestException("该板块还没有歌曲");
         }
+
+        List<Song> pool = board.songs().stream().filter(mode::accepts).toList();
+        if (pool.isEmpty()) {
+            throw new BadRequestException(mode == GameMode.GUESS_ERA
+                    ? "该板块没有带年代信息的歌曲"
+                    : "该板块没有可用于这个模式的歌曲");
+        }
         if (count < 1) {
             throw new BadRequestException("题数至少为 1");
         }
-        if (count > board.songs().size()) {
-            throw new BadRequestException("该板块只有 " + board.songs().size() + " 首歌，题数不能超过它");
+        if (count > pool.size()) {
+            throw new BadRequestException("该板块这个模式只有 " + pool.size() + " 首歌，题数不能超过它");
         }
         if (count > MAX_QUESTIONS_PER_GAME) {
             throw new BadRequestException("一局最多 " + MAX_QUESTIONS_PER_GAME + " 题");
         }
 
-        List<Song> pool = new ArrayList<>(board.songs());
-        Collections.shuffle(pool, ThreadLocalRandom.current());
-        List<Question> questions = pool.subList(0, count).stream().map(Question::new).toList();
+        List<Song> shuffled = new ArrayList<>(pool);
+        Collections.shuffle(shuffled, ThreadLocalRandom.current());
+        List<Question> questions = shuffled.subList(0, count).stream().map(Question::new).toList();
 
-        int limitSeconds = mode == GameMode.PREVIEW ? properties.getPreviewSeconds() : 0;
+        int limitSeconds = mode.preview() ? properties.getPreviewSeconds() : 0;
         GameSession session = new GameSession(UUID.randomUUID().toString(), board, mode, limitSeconds, questions);
         sessions.put(session.id(), session);
 
-        log.info("新对局 {}：板块「{}」，{} 题，模式 {}", session.id(), board.name(), count, mode.code());
+        log.info("新对局 {}：板块「{}」，{} 题，模式 {}，可选题库 {} 首",
+                session.id(), board.name(), count, mode.code(), pool.size());
         return session;
     }
 
-    public Question answer(String gameId, int index, String answer, long elapsedMs) {
+    public Question answer(String gameId, int index, String answer, long elapsedMs,
+                           boolean usedContinue, int continueCount) {
         GameSession session = requireSession(gameId);
         Question question;
         synchronized (session) {
@@ -97,15 +113,49 @@ public class GameService {
                 throw new ConflictException("第 " + (index + 1) + " 题已经作答过了");
             }
 
-            long safeElapsed = Math.max(0L, Math.min(elapsedMs, MAX_ELAPSED_MS));
-            boolean correct = titleMatcher.matches(answer, question.song().title());
-            int score = ScoreCalculator.score(correct, safeElapsed);
-            question.resolveAnswer(correct, safeElapsed, score);
+            Song song = question.song();
+            boolean correct = judge(session.mode(), song, answer);
 
-            log.info("对局 {} 第 {} 题：{}，用时 {}ms，得分 {}",
-                    gameId, index + 1, correct ? "答对" : "答错", safeElapsed, score);
+            long safeElapsed = Math.max(0L, Math.min(elapsedMs, MAX_ELAPSED_MS));
+            boolean allowContinue = session.mode().allowsContinue();
+            boolean safeUsed = allowContinue && (usedContinue || continueCount > 0);
+            int safeCount = safeUsed
+                    ? Math.max(1, Math.min(continueCount > 0 ? continueCount : 1, MAX_CONTINUE_COUNT))
+                    : 0;
+
+            int score;
+            int deduction;
+            if (session.mode().fixedScore()) {
+                // 急速抢答：答对固定 100，答错/跳过 0；用时和继续听都不参与计分
+                score = ScoreCalculator.fixedScore(correct);
+                deduction = 0;
+                safeUsed = false;
+                safeCount = 0;
+            } else {
+                score = ScoreCalculator.finalScore(correct, safeElapsed, safeUsed);
+                deduction = ScoreCalculator.deduction(correct, safeUsed);
+            }
+            question.resolveAnswer(correct, safeElapsed, score, safeUsed, safeCount, deduction);
+
+            log.info("对局 {} 第 {} 题（{}）：{}，用时 {}ms，继续听 {} 次，得分 {}",
+                    gameId, index + 1, session.mode().code(),
+                    correct ? "答对" : "答错", safeElapsed, safeCount, score);
         }
         return question;
+    }
+
+    private boolean judge(GameMode mode, Song song, String answer) {
+        return switch (mode.answerKind()) {
+            case TITLE -> titleMatcher.matches(answer, song.title());
+            case ARTIST -> artistMatcher.matches(answer, song.artist());
+            case ERA -> {
+                String normalized = answer == null ? "" : answer.trim().toLowerCase();
+                if (EraBucket.fromCode(normalized).isEmpty()) {
+                    throw new BadRequestException("年代选项不合法");
+                }
+                yield song.eraCode() != null && song.eraCode().equals(normalized);
+            }
+        };
     }
 
     public Question skip(String gameId, int index) {
@@ -132,12 +182,13 @@ public class GameService {
             int total = session.totalScore();
             int totalPossible = session.questions().size() * 100;
             boolean newRecord = highScores.submit(
-                    session.board().id(), total, totalPossible, session.questions().size(),
-                    session.mode().code(), Instant.now());
+                    session.board().id(), session.mode().code(), total, totalPossible,
+                    session.questions().size(), Instant.now());
 
             sessions.remove(gameId);
-            HighScore best = highScores.best(session.board().id()).orElse(null);
-            log.info("对局 {} 结算：总分 {} / {}，新纪录={}", gameId, total, totalPossible, newRecord);
+            HighScore best = highScores.best(session.board().id(), session.mode().code()).orElse(null);
+            log.info("对局 {} 结算：模式 {}，总分 {} / {}，新纪录={}",
+                    gameId, session.mode().code(), total, totalPossible, newRecord);
 
             return new FinishedGame(session, total, totalPossible, best, newRecord);
         }

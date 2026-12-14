@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#0b1220">
+    <meta name="theme-color" content="#0F1115">
     <meta name="description" content="本地局域网运行的听歌猜歌名小游戏">
     <title>听歌猜歌名</title>
     <link rel="manifest" href="manifest.json">
@@ -29,7 +29,6 @@
         <section id="screenHome" class="screen">
             <div class="hero">
                 <h1>选个板块，开始猜歌</h1>
-                <p>题目来自电脑上的 <code>music/</code> 文件夹，手机连同一个 Wi-Fi 也能玩。</p>
             </div>
 
             <div class="section-head">
@@ -54,7 +53,7 @@
             <div class="game-head">
                 <div class="game-meta">
                     <span id="gameBoardName" class="pill"></span>
-                    <span id="gameModeBadge" class="pill pill-warn" hidden>只播前 15 秒</span>
+                    <span id="gameModeBadge" class="pill pill-warn" hidden>只播前 10 秒</span>
                 </div>
                 <div class="game-progress">
                     <span id="questionIndex">第 1 / 10 题</span>
@@ -75,19 +74,21 @@
             </div>
 
             <form id="answerForm" class="answer" autocomplete="off">
-                <label for="answerInput" class="field-label">歌名（歌手不参与判定）</label>
+                <label id="answerLabel" for="answerInput" class="field-label">歌名（歌手不参与判定）</label>
                 <input id="answerInput" class="text-input" type="text" maxlength="200"
                        placeholder="暂停后输入歌名" enterkeyhint="done" autocomplete="off">
+                <div id="eraChoices" class="era-choices" hidden></div>
                 <div class="answer-actions">
                     <button id="submitBtn" class="btn btn-primary" type="submit" disabled>提交答案</button>
-                    <button id="skipBtn" class="btn btn-ghost" type="button">跳过这题</button>
+                    <button id="continueBtn" class="btn btn-secondary" type="button" disabled>继续听</button>
                 </div>
+                <button id="skipBtn" class="btn btn-skip" type="button">跳过这题</button>
                 <p id="answerHint" class="hint">先点播放，暂停后才能提交；也可以直接跳过。</p>
             </form>
 
             <div id="revealPanel" class="reveal" hidden>
                 <p id="revealVerdict" class="reveal-verdict">答对了</p>
-                <p class="reveal-label">正确答案</p>
+                <p id="revealLabel" class="reveal-label">正确答案</p>
                 <p id="revealTitle" class="reveal-title"></p>
                 <p id="revealArtist" class="reveal-artist"></p>
                 <p id="revealScore" class="reveal-score"></p>
@@ -131,6 +132,17 @@
         <p id="sheetMeta" class="sheet-meta"></p>
 
         <fieldset class="field-group">
+            <legend>游戏模式</legend>
+            <div id="modeOptions" class="mode-options">
+                <button class="mode-chip" data-mode="normal" type="button">猜歌名</button>
+                <button class="mode-chip" data-mode="preview10" type="button">急速抢答</button>
+                <button class="mode-chip" data-mode="guess-singer" type="button">猜歌手</button>
+                <button class="mode-chip" data-mode="guess-era" type="button">猜年代</button>
+            </div>
+            <p id="modeHint" class="hint" hidden></p>
+        </fieldset>
+
+        <fieldset class="field-group">
             <legend>选择题数</legend>
             <div id="countOptions" class="chips">
                 <button class="chip" data-count="5" type="button">5 题</button>
@@ -144,15 +156,6 @@
                 <span id="customCountHint" class="hint"></span>
             </div>
         </fieldset>
-
-        <label class="switch-row">
-            <span class="switch-text">
-                <strong>只播前 15 秒</strong>
-                <small>难度模式：到 15 秒自动暂停并锁定</small>
-            </span>
-            <input id="previewToggle" type="checkbox">
-            <span class="switch" aria-hidden="true"></span>
-        </label>
 
         <p id="sheetError" class="error-text" hidden></p>
         <button id="startBtn" class="btn btn-primary btn-block" type="button">开始游戏</button>

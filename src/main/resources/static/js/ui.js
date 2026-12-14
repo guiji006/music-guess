@@ -12,6 +12,7 @@ export function showScreen(name) {
             node.hidden = id !== map[name];
         }
     }
+    document.body.classList.toggle('is-game', name === 'game');
     window.scrollTo(0, 0);
 }
 

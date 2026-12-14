@@ -1,11 +1,14 @@
 # 听歌猜歌名
 
-一个在 Windows 电脑上本地运行的「听歌猜歌名」小游戏：电脑当服务器，手机连同一个 Wi-Fi 就能一起玩。
+一个在 Windows 电脑上本地运行的「听歌猜歌名」小游戏：电脑当服务器，手机和电脑在同一个局域网（同一 Wi-Fi 或同一路由器的网线）就能一起玩。
 题库就是你自己的 `music/` 文件夹，不接任何在线音乐接口、不做音频识别、不需要数据库。
 
 - 后端：Java 17+ + Spring Boot 3.5.16 + Maven（本机已用 Microsoft OpenJDK 25.0.5.1 实测通过；3.5.16 是 3.5.x 当前最新稳定版）
 - 前端：原生 HTML / CSS / JS + `<audio>`，无框架、无构建步骤
-- 数据：题库是磁盘上的音频文件；最高分存 `data/highscores.json`
+- 数据：题库是磁盘上的音频文件；最高分按「板块 + 模式」存 `data/highscores.json`
+- 模式：猜歌名 / 急速抢答（10 秒）/ 猜歌手 / 猜年代（选择题）
+- 除急速抢答外，暂停后可以点「继续听」恢复播放，计时继续累加；本题最终得分会扣 10 分（只扣一次）
+- 急速抢答（preview10）固定分：答对 100 分，答错/跳过 0 分，用时不计分；该模式「继续听」不可用
 - 访问：电脑 `http://localhost:8080`，手机 `http://电脑IP:8080`
 
 ---
@@ -47,6 +50,7 @@ music/
 
 - 文件夹名 = 板块名，文件夹里的音频 = 题目
 - 文件名格式：`歌名 - 歌手.mp3`（分隔符是「空格 + 减号 + 空格」）
+- 想玩「猜年代」时，文件名再加第三段：`歌名 - 歌手 - 1998.mp3`，支持 `1998` 或 `90s`，会归入 80s/90s/00s/10s/20s
 - 支持 **mp3 / wav / m4a / ogg**（手机浏览器对 ogg 支持较差，优先用 mp3）
 - 加歌或删歌后，在网页上点「刷新题库」或刷新页面即可，**不用重启程序**
 
@@ -87,7 +91,7 @@ mvn spring-boot:run
 ============================================================
   听歌猜歌名 已启动，监听 0.0.0.0:8080
 ------------------------------------------------------------
-  手机浏览器输入下面地址（与电脑连同一个 Wi-Fi / 热点）:
+  手机浏览器输入下面地址（与电脑在同一个局域网：同一 Wi-Fi、同一路由器或热点）:
     http://192.168.1.5:8080
   本机访问: http://localhost:8080
 ------------------------------------------------------------
@@ -102,7 +106,7 @@ mvn spring-boot:run
 
 ### 5. 手机上打开
 
-手机和电脑连 **同一个 Wi-Fi**（或同一个热点），在手机浏览器地址栏输入启动日志里的地址，例如：
+手机和电脑在 **同一个局域网**（同一 Wi-Fi，或电脑用网线、手机连同一路由器的 Wi-Fi；也可以是同一个热点），在手机浏览器地址栏输入启动日志里的地址，例如：
 
 ```
 http://192.168.1.5:8080
@@ -131,7 +135,7 @@ ipconfig
 
 ### 手机还是打不开？按顺序排查
 
-1. 手机和电脑是不是连的同一个 Wi-Fi / 热点（手机用流量是打不开的）。
+1. 手机和电脑是不是在同一个局域网（同一 Wi-Fi / 路由器 / 热点；手机用流量是打不开的）。
 2. 地址有没有写全：`http://192.168.1.5:8080`。
 3. **Windows 防火墙**是否放行了 8080 端口（最常见原因，见下一节）。
 4. 电脑当前网络在 Windows 里是不是被标成了「公用网络」——公用网络默认拦截入站，改成「专用网络」或按下面命令放行。
@@ -186,9 +190,11 @@ netsh advfirewall firewall delete rule name="MusicGuess 8080"
 
 - 首页列出所有板块、歌曲数、历史最高分；进入板块前选择题数：5 / 10 / 20 / 自定义
 - 一局内随机抽题，不重复
-- **计时从点击「播放」开始**；点「暂停」后计时冻结并锁定，本题不能再继续播放
-- 暂停后才能提交答案（输入框随时可打字，提交按钮在暂停前是灰的）
-- 判定：**只比歌名**，歌手只展示不参与判定；忽略空格、大小写、全角/半角、简繁差异
+- **计时从点击「播放」开始**；点「暂停」后计时冻结，但可以点「继续听」恢复播放，计时从暂停处继续累加，不重置
+- 点过「继续听」的题，答对时最终得分会扣 10 分（一题最多扣一次）；没点过不扣（急速抢答没有继续听）
+- 暂停后才能提交答案（输入框随时可打字，提交按钮在暂停前是灰的）；猜年代模式是在播放中直接点选年代，点选即锁定并提交
+- 判定：**只比答案本身**；猜歌名/猜歌手分别只比歌名/歌手，歌手只展示不参与歌名判定；忽略空格、大小写、全角/半角、简繁差异
+- 猜歌手的歌手字段支持 `/`、`、`、`&`、`,`、`，`、`feat.`、`ft.` 分隔，答对其中任意一位算对
 - 跳过：按钮一直在，和「提交答案」分开摆放，点击立即停止计时、本题 0 分、直接显示正确答案，不弹确认框；最后一题跳过直接进结果页
 - 计分（答对才计分）：
 
@@ -201,13 +207,15 @@ netsh advfirewall firewall delete rule name="MusicGuess 8080"
   | 103 秒及以上 | 0 |
   | 答错 / 跳过 | 0 |
 
+  > 急速抢答（preview10）不按上表：答对固定 100 分，答错/跳过 0 分，用时不计分。
+
 - 结果页：总分、每题对错或「跳过」、每题用时、正确答案；可以「再来一局」
 - 右上角可开关音效（用 Web Audio 合成，不需要音频文件）
-- 开局可勾选「只播前 15 秒」难度模式：到 15 秒自动暂停并锁定，直接作答
+- 开局模式选择「急速抢答」：只播前 10 秒，到 10 秒自动暂停并锁定，不能再继续听；答对固定 100 分，答错/跳过 0 分
 
 ### 最高分
 
-每个板块记录一个历史最高分，保存在：
+每个板块的每个模式分别记录历史最高分，保存在：
 
 ```
 data/highscores.json
@@ -238,8 +246,8 @@ music-guess/
    ├─ main/java/com/guesssong/
    │  ├─ GuessSongApplication.java
    │  ├─ config/        AppProperties / WebConfig / LanAddressReporter
-   │  ├─ catalog/       Song / Board / MusicScanner / MusicLibrary
-   │  ├─ game/          GameService / GameSession / Question / GameMode / ScoreCalculator / TitleMatcher
+   │  ├─ catalog/       Song / Board / MusicScanner / MusicLibrary / EraBucket / EraParser
+   │  ├─ game/          GameService / GameSession / Question / GameMode / AnswerKind / ScoreCalculator / TitleMatcher / ArtistMatcher
    │  ├─ score/         HighScore / HighScoreStore
    │  └─ web/           ApiController / ApiExceptionHandler / ApiExceptions
    ├─ main/resources/
@@ -253,8 +261,8 @@ music-guess/
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/boards` | 板块列表（含歌曲数、最高分） |
-| POST | `/api/games` | 开一局：`{boardId, count, mode}`，返回题目音频地址（不返回歌名） |
-| POST | `/api/games/{gameId}/answer` | 提交答案：`{index, answer, elapsedMs}` |
+| POST | `/api/games` | 开一局：`{boardId, count, mode}`，mode 为 normal / preview10 / guess-singer / guess-era；返回题目音频地址（不返回歌名） |
+| POST | `/api/games/{gameId}/answer` | 提交答案：`{index, answer, elapsedMs, usedContinue, continueCount}` |
 | POST | `/api/games/{gameId}/skip` | 跳过：`{index}` |
 | POST | `/api/games/{gameId}/finish` | 结算并写最高分 |
 | GET | `/music/**` | 音频（支持 Range，可拖动进度） |

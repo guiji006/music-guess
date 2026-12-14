@@ -49,7 +49,7 @@ class GameApiIntegrationTest {
 
             Path board = Files.createDirectories(musicDir.resolve("测试板块"));
             for (int i = 1; i <= 6; i++) {
-                Files.writeString(board.resolve("测试歌" + i + " - 测试歌手.mp3"), "fake-audio-" + i);
+                Files.writeString(board.resolve("测试歌" + i + " - 测试歌手 - 2010.mp3"), "fake-audio-" + i);
             }
             Path small = Files.createDirectories(musicDir.resolve("少歌板块"));
             Files.writeString(small.resolve("唯一 - 歌手.mp3"), "x");
@@ -63,13 +63,16 @@ class GameApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("板块列表：只暴露板块名和数量，不泄露歌名")
+    @DisplayName("板块列表：歌曲数、歌手数、年代数，不泄露歌名")
     void shouldListBoards() throws Exception {
         mockMvc.perform(get("/api/boards"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].name", hasItems("测试板块", "少歌板块")))
-                .andExpect(jsonPath("$[0].songs").doesNotExist())
-                .andExpect(jsonPath("$[0].count").isNumber());
+                .andExpect(jsonPath("$[?(@.name=='测试板块')].count").value(6))
+                .andExpect(jsonPath("$[?(@.name=='测试板块')].singerCount").value(6))
+                .andExpect(jsonPath("$[?(@.name=='测试板块')].eraCount").value(6))
+                .andExpect(jsonPath("$[?(@.name=='少歌板块')].eraCount").value(0))
+                .andExpect(jsonPath("$[0].songs").doesNotExist());
     }
 
     @Test
@@ -79,22 +82,20 @@ class GameApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"boardId\":\"测试板块\",\"count\":5,\"mode\":\"normal\"}"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mode").value("normal"))
+                .andExpect(jsonPath("$.answerKind").value("title"))
                 .andExpect(jsonPath("$.questionCount").value(5))
                 .andExpect(jsonPath("$.limitSeconds").value(0))
                 .andExpect(jsonPath("$.questions.length()").value(5))
                 .andExpect(jsonPath("$.questions[0].title").doesNotExist())
-                .andExpect(jsonPath("$.questions[0].artist").doesNotExist())
                 .andReturn();
 
         JsonNode start = readJson(startResult);
         String gameId = start.get("gameId").asText();
         String firstAudioUrl = start.get("questions").get(0).get("audioUrl").asText();
         assertThat(firstAudioUrl).startsWith("music/").doesNotContain("http");
-
-        // 抽题不重复（音频地址就是题目身份）
         assertThat(start.get("questions").findValuesAsText("audioUrl")).doesNotHaveDuplicates();
 
-        // 第一题答对：4.9 秒 → 99 分
         mockMvc.perform(post("/api/games/{gameId}/answer", gameId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"index\":0,\"answer\":\"" + titleOf(firstAudioUrl) + "\",\"elapsedMs\":4900}"))
@@ -103,26 +104,22 @@ class GameApiIntegrationTest {
                 .andExpect(jsonPath("$.score").value(99))
                 .andExpect(jsonPath("$.title").isNotEmpty());
 
-        // 同一题不能重复作答
         mockMvc.perform(post("/api/games/{gameId}/answer", gameId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"index\":0,\"answer\":\"随便\",\"elapsedMs\":1000}"))
                 .andExpect(status().isConflict());
 
-        // 还有题没答完，不能结算
         mockMvc.perform(post("/api/games/{gameId}/finish", gameId))
                 .andExpect(status().isConflict());
 
-        // 第二题跳过
         mockMvc.perform(post("/api/games/{gameId}/skip", gameId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"index\":1}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.skipped").value(true))
                 .andExpect(jsonPath("$.score").value(0))
-                .andExpect(jsonPath("$.title").isNotEmpty());
+                .andExpect(jsonPath("$.correctAnswer").isNotEmpty());
 
-        // 第三题答错
         mockMvc.perform(post("/api/games/{gameId}/answer", gameId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"index\":2,\"answer\":\"完全不存在的歌名\",\"elapsedMs\":2000}"))
@@ -130,7 +127,6 @@ class GameApiIntegrationTest {
                 .andExpect(jsonPath("$.correct").value(false))
                 .andExpect(jsonPath("$.score").value(0));
 
-        // 第四、五题跳过
         for (int index : new int[]{3, 4}) {
             mockMvc.perform(post("/api/games/{gameId}/skip", gameId)
                             .contentType(MediaType.APPLICATION_JSON)
@@ -138,7 +134,6 @@ class GameApiIntegrationTest {
                     .andExpect(status().isOk());
         }
 
-        // 结算
         mockMvc.perform(post("/api/games/{gameId}/finish", gameId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(99))
@@ -149,28 +144,209 @@ class GameApiIntegrationTest {
                 .andExpect(jsonPath("$.items.length()").value(5))
                 .andExpect(jsonPath("$.items[0].correct").value(true))
                 .andExpect(jsonPath("$.items[1].skipped").value(true))
+                .andExpect(jsonPath("$.items[0].usedContinue").value(false))
                 .andExpect(jsonPath("$.best.score").value(99));
 
-        // 最高分写入 JSON 文件
         Path highScores = root.resolve("data").resolve("highscores.json");
         assertThat(highScores).exists();
-        assertThat(Files.readString(highScores, StandardCharsets.UTF_8)).contains("测试板块").contains("99");
+        String json = Files.readString(highScores, StandardCharsets.UTF_8);
+        assertThat(json).contains("测试板块|normal").contains("99");
 
-        // 首页接口能读回最高分
         mockMvc.perform(get("/api/boards"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.name=='测试板块')].best.score").value(99));
+                .andExpect(jsonPath("$[?(@.name=='测试板块')].bestByMode.normal.score").value(99));
     }
 
     @Test
-    @DisplayName("15 秒难度模式：下发的 limitSeconds 是 15")
+    @DisplayName("继续听：只扣一次 10 分，次数和扣分都会返回")
+    void shouldApplyContinuePenalty() throws Exception {
+        JsonNode start = readJson(mockMvc.perform(post("/api/games")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"boardId\":\"测试板块\",\"count\":5,\"mode\":\"normal\"}"))
+                .andExpect(status().isOk())
+                .andReturn());
+        String gameId = start.get("gameId").asText();
+        String title = titleOf(start.get("questions").get(0).get("audioUrl").asText());
+
+        mockMvc.perform(post("/api/games/{gameId}/answer", gameId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"index\":0,\"answer\":\"" + title + "\",\"elapsedMs\":1000,"
+                                + "\"usedContinue\":true,\"continueCount\":3}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.correct").value(true))
+                .andExpect(jsonPath("$.score").value(90))
+                .andExpect(jsonPath("$.deduction").value(10))
+                .andExpect(jsonPath("$.usedContinue").value(true))
+                .andExpect(jsonPath("$.continueCount").value(3));
+
+        for (int index = 1; index < 5; index++) {
+            mockMvc.perform(post("/api/games/{gameId}/skip", gameId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"index\":" + index + "}"))
+                    .andExpect(status().isOk());
+        }
+
+        mockMvc.perform(post("/api/games/{gameId}/finish", gameId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(90))
+                .andExpect(jsonPath("$.items[0].usedContinue").value(true))
+                .andExpect(jsonPath("$.items[0].continueCount").value(3))
+                .andExpect(jsonPath("$.items[0].deduction").value(10));
+    }
+
+    @Test
+    @DisplayName("猜歌手：任意一位歌手算对，结果返回正确歌手")
+    void shouldPlaySingerMode() throws Exception {
+        JsonNode start = readJson(mockMvc.perform(post("/api/games")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"boardId\":\"测试板块\",\"count\":5,\"mode\":\"guess-singer\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answerKind").value("artist"))
+                .andReturn());
+        String gameId = start.get("gameId").asText();
+
+        mockMvc.perform(post("/api/games/{gameId}/answer", gameId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"index\":0,\"answer\":\"测试歌手\",\"elapsedMs\":500}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.correct").value(true))
+                .andExpect(jsonPath("$.score").value(100))
+                .andExpect(jsonPath("$.correctAnswer").value("测试歌手"))
+                .andExpect(jsonPath("$.answerKind").value("artist"));
+
+        for (int index = 1; index < 5; index++) {
+            mockMvc.perform(post("/api/games/{gameId}/skip", gameId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"index\":" + index + "}"))
+                    .andExpect(status().isOk());
+        }
+        mockMvc.perform(post("/api/games/{gameId}/finish", gameId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(100))
+                .andExpect(jsonPath("$.mode").value("guess-singer"));
+    }
+
+    @Test
+    @DisplayName("猜年代：五个选项、选项值判定、无年代数据板块拒绝开局")
+    void shouldPlayEraMode() throws Exception {
+        JsonNode start = readJson(mockMvc.perform(post("/api/games")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"boardId\":\"测试板块\",\"count\":5,\"mode\":\"guess-era\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answerKind").value("era"))
+                .andExpect(jsonPath("$.choices.length()").value(5))
+                .andExpect(jsonPath("$.choices[0]").value("80s"))
+                .andReturn());
+        String gameId = start.get("gameId").asText();
+
+        mockMvc.perform(post("/api/games/{gameId}/answer", gameId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"index\":0,\"answer\":\"10s\",\"elapsedMs\":1000}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.correct").value(true))
+                .andExpect(jsonPath("$.score").value(100))
+                .andExpect(jsonPath("$.correctAnswer").value("10年代（10s）"));
+
+        mockMvc.perform(post("/api/games/{gameId}/answer", gameId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"index\":1,\"answer\":\"1990\",\"elapsedMs\":1000}"))
+                .andExpect(status().isBadRequest());
+
+        for (int index = 1; index < 5; index++) {
+            mockMvc.perform(post("/api/games/{gameId}/skip", gameId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"index\":" + index + "}"))
+                    .andExpect(status().isOk());
+        }
+        mockMvc.perform(post("/api/games/{gameId}/finish", gameId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(100));
+
+        mockMvc.perform(post("/api/games")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"boardId\":\"少歌板块\",\"count\":1,\"mode\":\"guess-era\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("急速抢答：preview10，limitSeconds 是 10")
     void shouldStartPreviewMode() throws Exception {
+        mockMvc.perform(post("/api/games")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"boardId\":\"测试板块\",\"count\":5,\"mode\":\"preview10\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mode").value("preview10"))
+                .andExpect(jsonPath("$.answerKind").value("title"))
+                .andExpect(jsonPath("$.limitSeconds").value(10));
+    }
+
+    @Test
+    @DisplayName("旧 preview15 请求作为别名映射到 preview10")
+    void shouldAcceptLegacyPreview15Alias() throws Exception {
         mockMvc.perform(post("/api/games")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"boardId\":\"测试板块\",\"count\":5,\"mode\":\"preview15\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.mode").value("preview15"))
-                .andExpect(jsonPath("$.limitSeconds").value(15));
+                .andExpect(jsonPath("$.mode").value("preview10"))
+                .andExpect(jsonPath("$.limitSeconds").value(10));
+    }
+
+    @Test
+    @DisplayName("急速抢答固定分：答对 100，答错 0，继续听不参与计分")
+    void shouldUseFixedScoreForPreview10() throws Exception {
+        JsonNode start = readJson(mockMvc.perform(post("/api/games")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"boardId\":\"测试板块\",\"count\":5,\"mode\":\"preview10\"}"))
+                .andExpect(status().isOk())
+                .andReturn());
+        String gameId = start.get("gameId").asText();
+        String title = titleOf(start.get("questions").get(0).get("audioUrl").asText());
+
+        mockMvc.perform(post("/api/games/{gameId}/answer", gameId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"index\":0,\"answer\":\"" + title + "\",\"elapsedMs\":4900,"
+                                + "\"usedContinue\":true,\"continueCount\":3}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.correct").value(true))
+                .andExpect(jsonPath("$.score").value(100))
+                .andExpect(jsonPath("$.deduction").value(0))
+                .andExpect(jsonPath("$.usedContinue").value(false))
+                .andExpect(jsonPath("$.continueCount").value(0));
+
+        for (int index = 1; index < 5; index++) {
+            mockMvc.perform(post("/api/games/{gameId}/skip", gameId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"index\":" + index + "}"))
+                    .andExpect(status().isOk());
+        }
+        mockMvc.perform(post("/api/games/{gameId}/finish", gameId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(100));
+
+        JsonNode second = readJson(mockMvc.perform(post("/api/games")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"boardId\":\"测试板块\",\"count\":5,\"mode\":\"preview10\"}"))
+                .andExpect(status().isOk())
+                .andReturn());
+        String secondId = second.get("gameId").asText();
+        mockMvc.perform(post("/api/games/{gameId}/answer", secondId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"index\":0,\"answer\":\"完全不对\",\"elapsedMs\":1000}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.correct").value(false))
+                .andExpect(jsonPath("$.score").value(0))
+                .andExpect(jsonPath("$.deduction").value(0));
+
+        for (int index = 1; index < 5; index++) {
+            mockMvc.perform(post("/api/games/{gameId}/skip", secondId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"index\":" + index + "}"))
+                    .andExpect(status().isOk());
+        }
+        mockMvc.perform(post("/api/games/{gameId}/finish", secondId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
     }
 
     @Test
@@ -195,7 +371,6 @@ class GameApiIntegrationTest {
     @Test
     @DisplayName("首页和 manifest 能正常访问")
     void shouldServeFrontend() throws Exception {
-        // 根路径会转发到 index.html（MockMvc 不执行 forward，只校验转发目标）
         mockMvc.perform(get("/"))
                 .andExpect(status().isOk())
                 .andExpect(forwardedUrl("index.html"));
@@ -214,8 +389,8 @@ class GameApiIntegrationTest {
     void shouldServeAudioWithRange() throws Exception {
         String musicUrl = "/music/"
                 + UriUtils.encodePathSegment("测试板块", StandardCharsets.UTF_8) + "/"
-                + UriUtils.encodePathSegment("测试歌1 - 测试歌手.mp3", StandardCharsets.UTF_8);
-        URI uri = URI.create("http://localhost" + musicUrl);
+                + UriUtils.encodePathSegment("测试歌1 - 测试歌手 - 2010.mp3", StandardCharsets.UTF_8);
+        URI uri = URI.create("http://music-guess.test" + musicUrl);
 
         mockMvc.perform(get(uri))
                 .andExpect(status().isOk());
@@ -229,14 +404,13 @@ class GameApiIntegrationTest {
     }
 
     /**
-     * 从 audioUrl 反推出歌名，保证测试里答的是真正的正确答案。
+     * 从 audioUrl 反推出歌名（文件名第一段），保证测试里答的是真正的正确答案。
      */
     private String titleOf(String audioUrl) {
         String decoded = URLDecoder.decode(audioUrl, StandardCharsets.UTF_8);
         String fileName = decoded.substring(decoded.lastIndexOf('/') + 1);
         int dot = fileName.lastIndexOf('.');
         String base = dot > 0 ? fileName.substring(0, dot) : fileName;
-        int separator = base.lastIndexOf(" - ");
-        return separator > 0 ? base.substring(0, separator) : base;
+        return base.split(" - ")[0];
     }
 }

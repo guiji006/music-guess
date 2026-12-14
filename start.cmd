@@ -30,10 +30,10 @@ if defined JAVA_HOME set "PATH=%JAVA_HOME%\bin;%PATH%"
 echo.
 echo ============================================================
 echo   Music Guess is starting (first run may take minutes)...
-echo   When you see "Started GuessSongApplication", open:
-echo     http://localhost:8080
+echo   When you see "Started GuessSongApplication", open the
+echo   http://... address printed in the log below.
 echo   On your phone, open the "http://YOUR-PC-IP:8080" line
-echo   printed in the log below (same Wi-Fi required).
+echo   printed in the log (same LAN required).
 echo ============================================================
 echo.
 

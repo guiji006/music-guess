@@ -1,5 +1,5 @@
 server:
-  # 监听所有网卡，局域网内的手机才能访问（不要改成 localhost）
+  # 监听所有网卡，局域网内的手机才能访问（不要改成回环地址）
   address: 0.0.0.0
   port: ${PORT:8080}
   tomcat:
@@ -19,8 +19,8 @@ app:
   music-dir: ${MUSIC_DIR:music}
   # 最高分等本地数据目录
   data-dir: ${DATA_DIR:data}
-  # 难度模式：只播前 N 秒
-  preview-seconds: 15
+  # 急速抢答模式：只播前 N 秒
+  preview-seconds: 10
   # 一局多久没结束就回收（分钟）
   session-ttl-minutes: 120
 

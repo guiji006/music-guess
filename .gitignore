@@ -8,7 +8,11 @@ target/
 # 本地工具链（Maven 分发包），不提交到 Git；新克隆用 mvnw 即可
 tools/
 
+# 本机快捷启动脚本（依赖本机 JDK 路径和 target/，不提交）
+start-fast.cmd
+
 data/*.json
+data/*.json.bak
 data/*.tmp
 data/*.broken-*
 
