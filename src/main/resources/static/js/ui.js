@@ -13,6 +13,7 @@ export function showScreen(name) {
         }
     }
     document.body.classList.toggle('is-game', name === 'game');
+    document.body.classList.toggle('is-home', name === 'home');
     window.scrollTo(0, 0);
 }
 

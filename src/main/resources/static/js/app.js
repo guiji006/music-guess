@@ -34,13 +34,15 @@ const state = {
 };
 
 const els = {};
+let rulesReturnFocus = null;
 
 function init() {
     [
         'boardGrid', 'homeEmpty', 'homeError', 'refreshBoards', 'soundToggle', 'brandLink',
         'startSheet', 'sheetTitle', 'sheetMeta', 'sheetClose', 'modeOptions', 'modeHint',
         'countOptions', 'customCountWrap', 'customCount', 'customCountHint',
-        'sheetError', 'startBtn', 'resultBoard', 'resultScore', 'resultSummary', 'resultBest',
+        'sheetError', 'startBtn', 'rulesBtn', 'rulesSheet', 'rulesClose',
+        'resultBoard', 'resultScore', 'resultSummary', 'resultBest',
         'resultList', 'replayBtn', 'backHomeBtn', 'toast'
     ].forEach(id => {
         els[id] = document.getElementById(id);
@@ -49,6 +51,7 @@ function init() {
     bindEvents();
     renderSoundButton();
     showScreen('home');
+    applyModeSelection(state.mode);
     loadBoards();
 }
 
@@ -76,8 +79,23 @@ function bindEvents() {
             closeSheet();
         }
     });
+
+    els.rulesBtn.addEventListener('click', openRules);
+    els.rulesClose.addEventListener('click', closeRules);
+    els.rulesSheet.addEventListener('click', event => {
+        if (event.target.closest('[data-rules-close="true"]')) {
+            closeRules();
+        }
+    });
+
     document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !els.startSheet.hidden) {
+        if (event.key !== 'Escape') {
+            return;
+        }
+        if (!els.rulesSheet.hidden) {
+            event.preventDefault();
+            closeRules();
+        } else if (!els.startSheet.hidden) {
             closeSheet();
         }
     });
@@ -134,47 +152,62 @@ async function loadBoards(notify = false) {
         els.boardGrid.innerHTML = '';
         els.boardGrid.hidden = true;
         els.homeEmpty.hidden = true;
+        els.modeHint.hidden = true;
         els.homeError.textContent = `题库加载失败：${error.message}`;
         els.homeError.hidden = false;
     }
 }
 
+function supportsMode(board, mode) {
+    if (!board) {
+        return false;
+    }
+    if (mode === 'guess-singer') {
+        return board.singerCount > 0;
+    }
+    if (mode === 'guess-era') {
+        return board.eraCount > 0;
+    }
+    return board.count > 0;
+}
+
 function bestLabel(board) {
-    const entries = Object.values(board.bestByMode || {});
-    if (!entries.length) {
+    const best = board.bestByMode ? board.bestByMode[state.mode] : null;
+    if (!best) {
         return { text: '还没有成绩', empty: true };
     }
-    let best = entries[0];
-    for (const item of entries) {
-        if (item.score > best.score) {
-            best = item;
-        }
-    }
-    return {
-        text: `最高 ${best.score} 分 · ${MODE_LABELS[best.mode] || best.mode}`,
-        empty: false
-    };
+    return { text: `最高 ${best.score} 分`, empty: false };
 }
 
 function renderBoards() {
     const boards = state.boards;
     els.homeEmpty.hidden = boards.length > 0;
     els.boardGrid.hidden = boards.length === 0;
+    els.modeHint.hidden = true;
     if (boards.length === 0) {
         els.boardGrid.innerHTML = '';
         return;
     }
 
+    const supported = boards.filter(board => supportsMode(board, state.mode));
+    if (supported.length === 0) {
+        els.modeHint.textContent = `当前没有支持「${MODE_LABELS[state.mode]}」的板块`;
+        els.modeHint.hidden = false;
+    }
+
     els.boardGrid.innerHTML = boards.map((board, index) => {
+        const available = supportsMode(board, state.mode);
         const best = bestLabel(board);
+        const bestText = available ? best.text : '该模式不可用';
+        const bestClass = available && !best.empty ? '' : ' is-empty';
         return `
-        <button class="board-card" type="button" data-index="${index}">
+        <button class="board-card" type="button" data-index="${index}"${available ? '' : ' disabled'}>
             <span class="board-cover" aria-hidden="true">${escapeHtml(Array.from(board.name)[0] || '')}${board.name ? '' : ICONS.music}</span>
             <span class="board-body">
                 <span class="board-name">${escapeHtml(board.name)}</span>
                 <span class="board-meta">
                     <span class="board-count">${board.count} 首歌</span>
-                    <span class="board-best${best.empty ? ' is-empty' : ''}">${escapeHtml(best.text)}</span>
+                    <span class="board-best${bestClass}">${escapeHtml(bestText)}</span>
                 </span>
             </span>
             <span class="board-arrow" aria-hidden="true">${ICONS.chevron}</span>
@@ -189,6 +222,9 @@ function renderBoards() {
 /* ==================== 开局设置 ==================== */
 
 function openSheet(board) {
+    if (!board || !supportsMode(board, state.mode)) {
+        return;
+    }
     state.board = board;
 
     els.sheetTitle.textContent = board.name;
@@ -196,53 +232,58 @@ function openSheet(board) {
     els.startBtn.disabled = false;
     els.startBtn.textContent = '开始游戏';
 
-    els.modeOptions.querySelectorAll('.mode-chip').forEach(chip => {
-        const mode = chip.dataset.mode;
-        chip.disabled = (mode === 'guess-singer' && board.singerCount === 0)
-            || (mode === 'guess-era' && board.eraCount === 0);
-        chip.classList.remove('is-selected');
-    });
-    els.modeHint.hidden = true;
-
-    selectMode('normal');
-
-    if (board.eraCount === 0) {
-        els.modeHint.textContent = '该板块无年代数据，猜年代不可用';
-        els.modeHint.hidden = false;
-    } else if (board.singerCount === 0) {
-        els.modeHint.textContent = '该板块没有可用的歌手信息，猜歌手不可用';
-        els.modeHint.hidden = false;
-    }
+    refreshSheetMeta();
+    refreshCountOptions();
 
     els.startSheet.hidden = false;
-    document.body.classList.add('sheet-open');
+    syncSheetOpen();
 }
 
 function closeSheet() {
     els.startSheet.hidden = true;
-    document.body.classList.remove('sheet-open');
+    syncSheetOpen();
 }
 
-function selectMode(mode) {
-    state.mode = mode;
+function syncSheetOpen() {
+    document.body.classList.toggle('sheet-open', !els.startSheet.hidden || !els.rulesSheet.hidden);
+}
+
+function openRules() {
+    if (!els.rulesSheet.hidden) {
+        return;
+    }
+    rulesReturnFocus = els.rulesBtn;
+    els.rulesSheet.hidden = false;
+    syncSheetOpen();
+    els.rulesClose.focus({ preventScroll: true });
+}
+
+function closeRules() {
+    if (els.rulesSheet.hidden) {
+        return;
+    }
+    els.rulesSheet.hidden = true;
+    syncSheetOpen();
+    const target = rulesReturnFocus && document.contains(rulesReturnFocus) ? rulesReturnFocus : els.rulesBtn;
+    rulesReturnFocus = null;
+    if (target && typeof target.focus === 'function') {
+        target.focus({ preventScroll: true });
+    }
+}
+
+function applyModeSelection(mode) {
     els.modeOptions.querySelectorAll('.mode-chip').forEach(chip => {
         const selected = chip.dataset.mode === mode;
         chip.classList.toggle('is-selected', selected);
         chip.setAttribute('aria-pressed', String(selected));
     });
+}
 
-    if (mode === 'guess-era' && state.board && state.board.eraCount === 0) {
-        els.modeHint.textContent = '该板块无年代数据';
-        els.modeHint.hidden = false;
-    } else if (mode === 'guess-singer' && state.board && state.board.singerCount === 0) {
-        els.modeHint.textContent = '该板块没有可用的歌手信息';
-        els.modeHint.hidden = false;
-    } else {
-        els.modeHint.hidden = true;
-    }
-
-    refreshSheetMeta();
-    refreshCountOptions();
+function selectMode(mode) {
+    state.mode = mode;
+    state.board = null;
+    applyModeSelection(mode);
+    renderBoards();
 }
 
 function availableCount() {

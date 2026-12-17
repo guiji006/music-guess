@@ -2695,3 +2695,206 @@ code {
 .toast.is-visible {
     transform: translate(-50%, 0);
 }
+
+/* ==================== 增量：首页模式流程、规则浮层、答题按钮对齐 ==================== */
+
+.topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+}
+
+.rules-btn {
+    display: none;
+}
+
+body.is-home .rules-btn {
+    display: grid;
+}
+
+/* 首页模式选择 */
+.home-modes {
+    margin-bottom: 24px;
+}
+
+#screenHome .section-head {
+    margin-bottom: 16px;
+}
+
+/* 不支持当前模式的板块 */
+.board-card:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.board-card:disabled:hover {
+    border-color: var(--line);
+    transform: none;
+    opacity: 0.4;
+}
+
+/* 规则浮层 */
+.rules-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    width: 100%;
+    max-height: 88dvh;
+    overflow: hidden;
+    padding: 24px 24px calc(24px + var(--safe-bottom));
+    border: 1px solid var(--line);
+    border-bottom: none;
+    border-radius: 10px 10px 0 0;
+    background: var(--card);
+    color: var(--text);
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+    animation: sheet-in 160ms ease-out;
+}
+
+.rules-head {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.rules-head h2 {
+    margin: 0;
+    color: var(--text);
+    font-size: 20px;
+    font-weight: 500;
+    line-height: 1.3;
+}
+
+.rules-body {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding-right: 8px;
+}
+
+.rules-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.rules-section + .rules-section {
+    border-top: 1px solid var(--line);
+    padding-top: 24px;
+}
+
+.rules-section h3 {
+    margin: 0;
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+.rules-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+}
+
+.rules-row {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    align-items: start;
+    gap: 16px;
+}
+
+.rules-row dt {
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.5;
+}
+
+.rules-row dd {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.5;
+}
+
+.rules-text {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.5;
+}
+
+.rules-text strong {
+    color: var(--text);
+    font-weight: 500;
+}
+
+@media (min-width: 640px) {
+    .rules-panel {
+        width: 560px;
+        max-width: 560px;
+        max-height: 85vh;
+        padding-bottom: 24px;
+        border-bottom: 1px solid var(--line);
+        border-radius: 10px;
+    }
+}
+
+/* 答题界面：提交 / 继续听 / 跳过 三键等宽同级 */
+#screenGame .answer-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+#screenGame .answer-actions .btn {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+    padding: 0 8px;
+}
+
+#screenGame .answer-actions #skipBtn {
+    align-self: stretch;
+    width: 100%;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 8px;
+    border: 1px solid var(--g-border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--g-text);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.4;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+#screenGame .answer-actions #skipBtn:hover:not(:disabled) {
+    border-color: var(--g-accent);
+    background: transparent;
+    color: var(--g-text);
+}
+
+#screenGame .answer-actions #skipBtn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
