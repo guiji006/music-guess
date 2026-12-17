@@ -10,6 +10,14 @@ const MODE_LABELS = {
     'guess-era': '猜年代'
 };
 
+const ICONS = {
+    music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+    chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+    skip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/></svg>'
+};
+
 const game = new GameScreen({
     onFinished: renderResult,
     onExit: goHome
@@ -161,13 +169,15 @@ function renderBoards() {
         const best = bestLabel(board);
         return `
         <button class="board-card" type="button" data-index="${index}">
-            <span class="board-cover" aria-hidden="true">${escapeHtml(Array.from(board.name)[0] || '♪')}</span>
+            <span class="board-cover" aria-hidden="true">${escapeHtml(Array.from(board.name)[0] || '')}${board.name ? '' : ICONS.music}</span>
             <span class="board-body">
                 <span class="board-name">${escapeHtml(board.name)}</span>
-                <span class="board-count">${board.count} 首歌</span>
-                <span class="board-best${best.empty ? ' is-empty' : ''}">${escapeHtml(best.text)}</span>
+                <span class="board-meta">
+                    <span class="board-count">${board.count} 首歌</span>
+                    <span class="board-best${best.empty ? ' is-empty' : ''}">${escapeHtml(best.text)}</span>
+                </span>
             </span>
-            <span class="board-arrow" aria-hidden="true">›</span>
+            <span class="board-arrow" aria-hidden="true">${ICONS.chevron}</span>
         </button>`;
     }).join('');
 
@@ -384,7 +394,7 @@ function renderResult(data) {
 
     els.resultList.innerHTML = data.items.map(item => {
         const modifier = item.skipped ? 'is-skipped' : (item.correct ? 'is-correct' : 'is-wrong');
-        const icon = item.skipped ? '跳' : (item.correct ? '✓' : '✗');
+        const icon = item.skipped ? ICONS.skip : (item.correct ? ICONS.check : ICONS.x);
         const time = item.skipped ? '跳过' : `用时 ${formatSeconds(item.elapsedMs)}`;
         const continueTag = item.usedContinue
             ? ` · 继续听 ${item.continueCount} 次`
@@ -426,7 +436,6 @@ function goHome() {
 
 function renderSoundButton() {
     const enabled = isSoundEnabled();
-    els.soundToggle.textContent = enabled ? '🔊' : '🔇';
     els.soundToggle.setAttribute('aria-pressed', String(enabled));
     els.soundToggle.classList.toggle('is-off', !enabled);
 }

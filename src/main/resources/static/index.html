@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#0F1115">
+    <meta name="theme-color" content="#0A0B0D">
     <meta name="description" content="本地局域网运行的听歌猜歌名小游戏">
     <title>听歌猜歌名</title>
     <link rel="manifest" href="manifest.json">
@@ -15,22 +15,22 @@
 <div class="app">
     <header class="topbar">
         <a class="brand" href="./" id="brandLink">
-            <span class="brand-logo" aria-hidden="true">♪</span>
+            <span class="brand-logo" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            </span>
             <span class="brand-text">
                 <strong>听歌猜歌名</strong>
-                <small>同一 Wi-Fi 就能玩</small>
             </span>
         </a>
-        <button id="soundToggle" class="icon-btn" type="button" aria-pressed="true" aria-label="音效开关">🔊</button>
+        <button id="soundToggle" class="icon-btn" type="button" aria-pressed="true" aria-label="音效开关">
+            <svg class="icon-sound-on" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            <svg class="icon-sound-off" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
+        </button>
     </header>
 
     <main>
         <!-- ==================== 首页 ==================== -->
         <section id="screenHome" class="screen">
-            <div class="hero">
-                <h1>选个板块，开始猜歌</h1>
-            </div>
-
             <div class="section-head">
                 <h2>板块</h2>
                 <button id="refreshBoards" class="link-btn" type="button">刷新题库</button>
@@ -41,49 +41,52 @@
             <div id="homeEmpty" class="empty" hidden>
                 <p class="empty-title">题库为空</p>
                 <p>请把歌曲放进 <code>music/板块名/</code> 后刷新页面。</p>
-                <p class="empty-example"><code>music/华语经典/七里香 - 周杰伦.mp3</code></p>
             </div>
 
             <p id="homeError" class="error-text" hidden></p>
-            <p class="home-foot">新增歌曲后点「刷新题库」即可，不用重启程序。</p>
         </section>
 
         <!-- ==================== 游戏 ==================== -->
         <section id="screenGame" class="screen" hidden>
-            <div class="game-head">
+            <div class="game-header">
                 <div class="game-meta">
-                    <span id="gameBoardName" class="pill"></span>
-                    <span id="gameModeBadge" class="pill pill-warn" hidden>只播前 10 秒</span>
+                    <span id="gameBoardName" class="game-board"></span>
+                    <span id="gameModeBadge" class="game-mode" hidden></span>
                 </div>
                 <div class="game-progress">
-                    <span id="questionIndex">第 1 / 10 题</span>
+                    <span id="questionIndex" class="question-index">第 1 / 10 题</span>
                     <span id="timerText" class="timer">0.0s</span>
                 </div>
             </div>
 
             <div class="audio-stage">
-                <button id="playBtn" class="play-btn" type="button" aria-label="播放">
-                    <span id="playIcon">▶</span>
-                </button>
-                <p id="playHint" class="play-hint">点播放开始计时</p>
-                <div class="progress"><div id="progressFill" class="progress-fill"></div></div>
-                <div class="audio-meta">
-                    <span id="audioTime">0.0s</span>
-                    <span id="audioLimit"></span>
+                <div class="audio-row">
+                    <button id="playBtn" class="play-btn" type="button" aria-label="播放">
+                        <svg class="icon-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg>
+                        <svg class="icon-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+                    </button>
+                    <div class="audio-body">
+                        <div class="progress"><div id="progressFill" class="progress-fill"></div></div>
+                        <div class="audio-meta">
+                            <span id="audioTime">0.0s</span>
+                            <span id="audioLimit"></span>
+                        </div>
+                    </div>
                 </div>
+                <p id="playHint" class="play-hint">点击播放</p>
             </div>
 
             <form id="answerForm" class="answer" autocomplete="off">
-                <label id="answerLabel" for="answerInput" class="field-label">歌名（歌手不参与判定）</label>
+                <label id="answerLabel" for="answerInput" class="field-label">歌名</label>
                 <input id="answerInput" class="text-input" type="text" maxlength="200"
-                       placeholder="暂停后输入歌名" enterkeyhint="done" autocomplete="off">
+                       placeholder="输入歌名" enterkeyhint="done" autocomplete="off">
                 <div id="eraChoices" class="era-choices" hidden></div>
                 <div class="answer-actions">
                     <button id="submitBtn" class="btn btn-primary" type="submit" disabled>提交答案</button>
                     <button id="continueBtn" class="btn btn-secondary" type="button" disabled>继续听</button>
                 </div>
-                <button id="skipBtn" class="btn btn-skip" type="button">跳过这题</button>
-                <p id="answerHint" class="hint">先点播放，暂停后才能提交；也可以直接跳过。</p>
+                <button id="skipBtn" class="skip-btn" type="button">跳过这题</button>
+                <p id="answerHint" class="hint" hidden></p>
             </form>
 
             <div id="revealPanel" class="reveal" hidden>
@@ -95,7 +98,7 @@
                 <button id="nextBtn" class="btn btn-primary btn-block" type="button">下一题</button>
             </div>
 
-            <button id="quitBtn" class="link-btn quit" type="button">退出本局</button>
+            <button id="quitBtn" class="quit-btn" type="button">退出本局</button>
         </section>
 
         <!-- ==================== 结果 ==================== -->
@@ -122,17 +125,16 @@
     <div class="sheet-backdrop" data-close="true"></div>
     <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
         <div class="sheet-head">
-            <div>
-                <p class="sheet-kicker">准备开始</p>
-                <h2 id="sheetTitle">板块</h2>
-            </div>
-            <button id="sheetClose" class="icon-btn" type="button" aria-label="关闭">✕</button>
+            <h2 id="sheetTitle">板块</h2>
+            <button id="sheetClose" class="icon-btn" type="button" aria-label="关闭">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
         </div>
 
         <p id="sheetMeta" class="sheet-meta"></p>
 
         <fieldset class="field-group">
-            <legend>游戏模式</legend>
+            <legend>模式</legend>
             <div id="modeOptions" class="mode-options">
                 <button class="mode-chip" data-mode="normal" type="button">猜歌名</button>
                 <button class="mode-chip" data-mode="preview10" type="button">急速抢答</button>
@@ -143,7 +145,7 @@
         </fieldset>
 
         <fieldset class="field-group">
-            <legend>选择题数</legend>
+            <legend>题数</legend>
             <div id="countOptions" class="chips">
                 <button class="chip" data-count="5" type="button">5 题</button>
                 <button class="chip" data-count="10" type="button">10 题</button>

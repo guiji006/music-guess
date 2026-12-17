@@ -35,7 +35,6 @@ export class GameScreen {
 
         this.els = {
             playBtn: $('#playBtn'),
-            playIcon: $('#playIcon'),
             playHint: $('#playHint'),
             timerText: $('#timerText'),
             questionIndex: $('#questionIndex'),
@@ -136,13 +135,13 @@ export class GameScreen {
         this.els.eraChoices.hidden = kind !== 'era';
 
         if (kind === 'artist') {
-            this.els.answerLabel.textContent = '歌手（多位歌手答对其中一位即可）';
-            this.els.answerInput.placeholder = '暂停后输入歌手名';
+            this.els.answerLabel.textContent = '歌手';
+            this.els.answerInput.placeholder = '输入歌手名';
         } else if (kind === 'era') {
-            this.els.answerLabel.textContent = '选择这首歌的年代';
+            this.els.answerLabel.textContent = '年代';
         } else {
-            this.els.answerLabel.textContent = '歌名（歌手不参与判定）';
-            this.els.answerInput.placeholder = '暂停后输入歌名';
+            this.els.answerLabel.textContent = '歌名';
+            this.els.answerInput.placeholder = '输入歌名';
         }
 
         this.els.eraChoices.innerHTML = '';
@@ -181,8 +180,7 @@ export class GameScreen {
         this.els.playBtn.disabled = false;
         this.els.playBtn.classList.remove('is-playing');
         this.els.playBtn.setAttribute('aria-label', '播放');
-        this.els.playIcon.textContent = '▶';
-        this.els.playHint.textContent = '点播放开始计时';
+        this.els.playHint.textContent = '点击播放';
         this.els.timerText.textContent = '0.0s';
         this.els.audioTime.textContent = '0.0s';
         this.els.audioLimit.textContent = state.game.limitSeconds > 0 ? `/ ${state.game.limitSeconds}s` : '';
@@ -249,8 +247,7 @@ export class GameScreen {
         state.locked = false;
         this.els.playBtn.classList.add('is-playing');
         this.els.playBtn.setAttribute('aria-label', '暂停');
-        this.els.playIcon.textContent = '❚❚';
-        this.els.playHint.textContent = '播放中，计时进行中……';
+        this.els.playHint.textContent = '播放中';
         this.timer.start();
 
         try {
@@ -260,8 +257,7 @@ export class GameScreen {
             state.phase = 'idle';
             this.els.playBtn.classList.remove('is-playing');
             this.els.playBtn.setAttribute('aria-label', '播放');
-            this.els.playIcon.textContent = '▶';
-            this.els.playHint.textContent = '点播放开始计时';
+            this.els.playHint.textContent = '点击播放';
             toast('浏览器没能播放音频，请检查音量后再点一次播放');
             return;
         }
@@ -282,8 +278,7 @@ export class GameScreen {
 
         this.els.playBtn.disabled = true;
         this.els.playBtn.classList.remove('is-playing');
-        this.els.playIcon.textContent = '▶';
-        this.els.playHint.textContent = '已暂停，计时已锁定';
+        this.els.playHint.textContent = '已暂停';
         this.els.continueBtn.disabled = !state.continueAllowed;
         this.els.submitBtn.disabled = false;
         this.setEraDisabled(false);
@@ -320,8 +315,7 @@ export class GameScreen {
         this.els.playBtn.disabled = false;
         this.els.playBtn.classList.add('is-playing');
         this.els.playBtn.setAttribute('aria-label', '暂停');
-        this.els.playIcon.textContent = '❚❚';
-        this.els.playHint.textContent = '继续播放中，计时继续累加';
+        this.els.playHint.textContent = '播放中';
         this.els.submitBtn.disabled = true;
         this.els.answerHint.textContent = '继续播放中；再次暂停后可提交。';
         if (state.game.answerKind === 'era') {
@@ -342,8 +336,7 @@ export class GameScreen {
 
         this.els.playBtn.disabled = true;
         this.els.playBtn.classList.remove('is-playing');
-        this.els.playIcon.textContent = '▶';
-        this.els.playHint.textContent = `已播满 ${state.game.limitSeconds} 秒，自动锁定`;
+        this.els.playHint.textContent = `已播满 ${state.game.limitSeconds} 秒`;
         this.els.continueBtn.disabled = true;
         this.els.submitBtn.disabled = false;
         this.setEraDisabled(false);
@@ -355,7 +348,7 @@ export class GameScreen {
 
     handleEnded() {
         if (this.state && this.state.phase === 'playing') {
-            this.els.playHint.textContent = '播放结束，记得暂停后提交';
+            this.els.playHint.textContent = '播放结束';
         }
     }
 
@@ -397,7 +390,6 @@ export class GameScreen {
             state.phase = 'paused';
             this.els.playBtn.disabled = true;
             this.els.playBtn.classList.remove('is-playing');
-            this.els.playIcon.textContent = '▶';
             this.els.playHint.textContent = '已选年代，计时已锁定';
         }
         await this.sendAnswer(code);
