@@ -378,7 +378,7 @@ class GameApiIntegrationTest {
         MvcResult index = mockMvc.perform(get("/index.html"))
                 .andExpect(status().isOk())
                 .andReturn();
-        assertThat(index.getResponse().getContentAsString(StandardCharsets.UTF_8)).contains("听歌猜歌名");
+        assertThat(index.getResponse().getContentAsString(StandardCharsets.UTF_8)).contains("拾音");
 
         mockMvc.perform(get("/manifest.json"))
                 .andExpect(status().isOk());

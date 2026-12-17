@@ -2898,3 +2898,16 @@ body.is-home .rules-btn {
     opacity: 0.4;
     cursor: not-allowed;
 }
+
+/* 品牌副标题只在首页显示 */
+body.is-home .brand-text {
+    line-height: 1.4;
+}
+
+body.is-home .brand-text small {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.4;
+}

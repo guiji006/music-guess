@@ -53,7 +53,7 @@ public class LanAddressReporter implements ApplicationListener<ApplicationReadyE
 
         log.info("");
         log.info("============================================================");
-        log.info("  听歌猜歌名 已启动，监听 {}:{}", bindAddress, port);
+        log.info("  拾音 已启动，监听 {}:{}", bindAddress, port);
         log.info("------------------------------------------------------------");
         if (urls.isEmpty()) {
             log.info("  没找到局域网 IPv4 地址，请确认电脑已联网。");

@@ -1,7 +1,7 @@
 {
-    "name": "听歌猜歌名",
-    "short_name": "猜歌名",
-    "description": "本地局域网运行的听歌猜歌名小游戏",
+    "name": "拾音",
+    "short_name": "拾音",
+    "description": "拾音：听一段，猜一首。本地局域网运行的音乐竞猜小游戏",
     "lang": "zh-CN",
     "start_url": "./",
     "scope": "./",
