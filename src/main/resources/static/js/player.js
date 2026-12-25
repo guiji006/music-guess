@@ -1,5 +1,5 @@
 /**
- * 计时器：从第一次播放开始累计，暂停时冻结（本游戏暂停后不可继续播放）。
+ * 计时器：从第一次播放开始累计；暂停时冻结，普通难度继续播放时接着累计。
  */
 export class Timer {
     constructor({ onTick } = {}) {
@@ -56,22 +56,24 @@ export class Timer {
 }
 
 /**
- * 包一层 <audio>：负责换题、播放、急速抢答时长上限和异常兜底。
+ * 包一层 <audio>：负责换题、播放、困难难度 10 秒上限和异常兜底。
  */
 export class GameAudio {
     constructor(audio, handlers = {}) {
         this.audio = audio;
         this.handlers = handlers;
         this.limit = 0;
+        this.limitReached = false;
 
         audio.addEventListener('timeupdate', () => {
             const current = audio.currentTime || 0;
             if (typeof this.handlers.onTime === 'function') {
                 this.handlers.onTime(current, audio.duration || 0);
             }
-            if (this.limit > 0 && current >= this.limit) {
+            if (this.limit > 0 && !this.limitReached && current >= this.limit) {
                 const limit = this.limit;
-                this.limit = 0;
+                // 保留 limit，让锁定后回显的进度仍以 10 秒为分母。
+                this.limitReached = true;
                 audio.pause();
                 try {
                     audio.currentTime = limit;
@@ -83,6 +85,15 @@ export class GameAudio {
                 }
             }
         });
+
+        // 音频元数据就绪时也回显一次时间，这样未播放时也能看到歌曲总时长。
+        const emitTime = () => {
+            if (typeof this.handlers.onTime === 'function') {
+                this.handlers.onTime(audio.currentTime || 0, audio.duration || 0);
+            }
+        };
+        audio.addEventListener('loadedmetadata', emitTime);
+        audio.addEventListener('durationchange', emitTime);
 
         audio.addEventListener('ended', () => {
             if (typeof this.handlers.onEnded === 'function') {
@@ -99,12 +110,14 @@ export class GameAudio {
 
     load(url) {
         this.limit = 0;
+        this.limitReached = false;
         this.audio.src = url;
         this.audio.load();
     }
 
     setLimit(seconds) {
         this.limit = Number(seconds) > 0 ? Number(seconds) : 0;
+        this.limitReached = false;
     }
 
     play() {
@@ -121,6 +134,7 @@ export class GameAudio {
 
     reset() {
         this.limit = 0;
+        this.limitReached = false;
         this.pause();
         this.audio.removeAttribute('src');
         try {

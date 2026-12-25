@@ -3,6 +3,7 @@ export const $ = (selector, root = document) => root.querySelector(selector);
 export function showScreen(name) {
     const map = {
         home: 'screenHome',
+        library: 'screenLibrary',
         game: 'screenGame',
         result: 'screenResult'
     };
@@ -29,6 +30,14 @@ export function escapeHtml(value) {
 export function formatSeconds(ms) {
     const safe = Number.isFinite(ms) ? Math.max(0, ms) : 0;
     return `${(safe / 1000).toFixed(1)}s`;
+}
+
+export function formatScore(value) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) {
+        return '0.00';
+    }
+    return number.toFixed(2);
 }
 
 let toastTimer = null;

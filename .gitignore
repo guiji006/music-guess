@@ -12,7 +12,7 @@ tools/
 start-fast.cmd
 
 data/*.json
-data/*.json.bak
+data/*.json.bak*
 data/*.tmp
 data/*.broken-*
 

@@ -1,5 +1,6 @@
 package com.guesssong.web;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,6 +18,7 @@ import com.guesssong.game.GameSession;
 import com.guesssong.game.Question;
 import com.guesssong.score.HighScore;
 import com.guesssong.score.HighScoreStore;
+import com.guesssong.web.ApiExceptions.BadRequestException;
 import com.guesssong.web.dto.ApiDtos.AnswerRequest;
 import com.guesssong.web.dto.ApiDtos.AnswerResponse;
 import com.guesssong.web.dto.ApiDtos.BoardView;
@@ -61,8 +63,8 @@ public class ApiController {
             int eraCount = (int) board.songs().stream().filter(Song::hasEra).count();
 
             Map<String, HighScore> bestByMode = new LinkedHashMap<>();
-            for (GameMode mode : GameMode.values()) {
-                highScores.best(board.id(), mode.code())
+            for (GameMode mode : GameMode.all()) {
+                highScores.best(board.id(), mode.gameplay().code(), mode.difficulty().code())
                         .ifPresent(best -> bestByMode.put(mode.code(), best));
             }
             views.add(new BoardView(board.id(), board.name(), board.songs().size(),
@@ -73,7 +75,7 @@ public class ApiController {
 
     @PostMapping("/games")
     public StartGameResponse startGame(@Valid @RequestBody StartGameRequest request) {
-        GameMode mode = GameMode.fromCode(request.mode());
+        GameMode mode = resolveMode(request);
         GameSession session = games.create(request.boardId().trim(), request.count(), mode);
 
         List<QuestionView> questions = new ArrayList<>();
@@ -84,20 +86,19 @@ public class ApiController {
                 ? EraBucket.codes()
                 : List.of();
         return new StartGameResponse(session.id(), session.board().id(), session.board().name(),
-                session.mode().code(), session.mode().answerKind().code(), session.limitSeconds(),
+                mode.gameplay().code(), mode.difficulty().code(), mode.code(),
+                mode.answerKind().code(), session.limitSeconds(),
                 questions.size(), choices, questions);
     }
 
     @PostMapping("/games/{gameId}/answer")
     public AnswerResponse answer(@PathVariable String gameId, @Valid @RequestBody AnswerRequest request) {
         GameSession session = games.requireSession(gameId);
-        Question question = games.answer(gameId, request.index(), request.answer(), request.elapsedMs(),
-                request.usedContinue(), request.continueCount());
+        Question question = games.answer(gameId, request.index(), request.answer(), request.elapsedMs());
         Song song = question.song();
         return new AnswerResponse(request.index(), question.correct(), question.score(),
                 question.elapsedMs(), song.title(), song.artist(), song.eraCode(), song.eraLabel(),
-                correctAnswer(session.mode(), song), session.mode().answerKind().code(),
-                question.usedContinue(), question.continueCount(), question.deduction());
+                correctAnswer(session.mode(), song), session.mode().answerKind().code());
     }
 
     @PostMapping("/games/{gameId}/skip")
@@ -105,7 +106,7 @@ public class ApiController {
         GameSession session = games.requireSession(gameId);
         Question question = games.skip(gameId, request.index());
         Song song = question.song();
-        return new SkipResponse(request.index(), true, 0, question.elapsedMs(),
+        return new SkipResponse(request.index(), true, BigDecimal.ZERO, question.elapsedMs(),
                 song.title(), song.artist(), song.eraCode(), song.eraLabel(),
                 correctAnswer(session.mode(), song), session.mode().answerKind().code());
     }
@@ -121,13 +122,28 @@ public class ApiController {
             Song song = question.song();
             items.add(new ResultItemView(i, song.title(), song.artist(), song.eraCode(), song.eraLabel(),
                     question.correct(), question.skipped(), question.elapsedMs(), question.score(),
-                    question.usedContinue(), question.continueCount(), question.deduction(),
                     correctAnswer(session.mode(), song), session.mode().answerKind().code()));
         }
-        return new FinishResponse(session.board().id(), session.board().name(), session.mode().code(),
+        return new FinishResponse(session.board().id(), session.board().name(),
+                session.mode().gameplay().code(), session.mode().difficulty().code(),
                 session.mode().answerKind().code(), session.questions().size(), finished.total(),
                 finished.totalPossible(), session.correctCount(), session.skippedCount(), items,
                 finished.best(), finished.newRecord());
+    }
+
+    /**
+     * 新请求优先使用 gameplay + difficulty；两者都为空时才回退到旧 mode 别名。
+     */
+    private GameMode resolveMode(StartGameRequest request) {
+        boolean hasGameplay = request.gameplay() != null && !request.gameplay().isBlank();
+        boolean hasDifficulty = request.difficulty() != null && !request.difficulty().isBlank();
+        if (hasGameplay || hasDifficulty) {
+            if (!hasGameplay || !hasDifficulty) {
+                throw new BadRequestException("请同时选择玩法和难度");
+            }
+            return GameMode.of(request.gameplay(), request.difficulty());
+        }
+        return GameMode.fromLegacyCode(request.mode());
     }
 
     private String correctAnswer(GameMode mode, Song song) {

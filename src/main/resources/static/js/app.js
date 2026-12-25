@@ -1,13 +1,22 @@
 import { api } from './api.js';
 import { GameScreen } from './game.js';
 import { isSoundEnabled, toggleSound, playSfx } from './sfx.js';
-import { $, showScreen, escapeHtml, formatSeconds, toast } from './ui.js';
+import { showScreen, escapeHtml, formatSeconds, formatScore, toast } from './ui.js';
 
-const MODE_LABELS = {
-    normal: '猜歌名',
-    preview10: '急速抢答',
+const GAMEPLAY_LABELS = {
+    'guess-name': '猜歌名',
     'guess-singer': '猜歌手',
     'guess-era': '猜年代'
+};
+
+const DIFFICULTY_LABELS = {
+    normal: '普通',
+    hard: '困难'
+};
+
+const DIFFICULTY_HINTS = {
+    normal: '按用时计分，不限播放时长',
+    hard: '只播前 10 秒，答对得单题满分'
 };
 
 const ICONS = {
@@ -26,7 +35,8 @@ const game = new GameScreen({
 const state = {
     boards: [],
     board: null,
-    mode: 'normal',
+    gameplay: 'guess-name',
+    difficulty: 'normal',
     count: 10,
     custom: false,
     config: null,
@@ -38,8 +48,10 @@ let rulesReturnFocus = null;
 
 function init() {
     [
+        'gameplayOptions', 'difficultyOptions', 'difficultyHint', 'homeHint',
+        'chooseBoardBtn', 'libraryBackBtn', 'libraryMeta',
         'boardGrid', 'homeEmpty', 'homeError', 'refreshBoards', 'soundToggle', 'brandLink',
-        'startSheet', 'sheetTitle', 'sheetMeta', 'sheetClose', 'modeOptions', 'modeHint',
+        'startSheet', 'sheetTitle', 'sheetMeta', 'sheetClose',
         'countOptions', 'customCountWrap', 'customCount', 'customCountHint',
         'sheetError', 'startBtn', 'rulesBtn', 'rulesSheet', 'rulesClose',
         'resultBoard', 'resultScore', 'resultSummary', 'resultBest',
@@ -51,7 +63,8 @@ function init() {
     bindEvents();
     renderSoundButton();
     showScreen('home');
-    applyModeSelection(state.mode);
+    applySelections();
+    updateLibraryMeta();
     loadBoards();
 }
 
@@ -71,6 +84,21 @@ function bindEvents() {
         if (isSoundEnabled()) {
             playSfx('click');
         }
+    });
+
+    els.gameplayOptions.addEventListener('click', event => {
+        const card = event.target.closest('.gameplay-card');
+        if (!card || card.disabled) {
+            return;
+        }
+        selectGameplay(card.dataset.gameplay);
+    });
+    els.difficultyOptions.addEventListener('click', event => {
+        const button = event.target.closest('.difficulty-option');
+        if (!button || button.disabled) {
+            return;
+        }
+        selectDifficulty(button.dataset.difficulty);
     });
 
     els.sheetClose.addEventListener('click', closeSheet);
@@ -100,14 +128,6 @@ function bindEvents() {
         }
     });
 
-    els.modeOptions.addEventListener('click', event => {
-        const chip = event.target.closest('.mode-chip');
-        if (!chip || chip.disabled) {
-            return;
-        }
-        selectMode(chip.dataset.mode);
-    });
-
     els.countOptions.addEventListener('click', event => {
         const chip = event.target.closest('.chip');
         if (!chip || chip.disabled) {
@@ -135,7 +155,9 @@ function bindEvents() {
 
     els.startBtn.addEventListener('click', startSelected);
     els.replayBtn.addEventListener('click', replay);
-    els.backHomeBtn.addEventListener('click', goHome);
+    els.backHomeBtn.addEventListener('click', goLibrary);
+    els.chooseBoardBtn.addEventListener('click', goLibrary);
+    els.libraryBackBtn.addEventListener('click', goHome);
 }
 
 /* ==================== 首页 ==================== */
@@ -152,27 +174,35 @@ async function loadBoards(notify = false) {
         els.boardGrid.innerHTML = '';
         els.boardGrid.hidden = true;
         els.homeEmpty.hidden = true;
-        els.modeHint.hidden = true;
+        els.homeHint.hidden = true;
         els.homeError.textContent = `题库加载失败：${error.message}`;
         els.homeError.hidden = false;
     }
 }
 
-function supportsMode(board, mode) {
+function supportsGameplay(board, gameplay) {
     if (!board) {
         return false;
     }
-    if (mode === 'guess-singer') {
+    if (gameplay === 'guess-singer') {
         return board.singerCount > 0;
     }
-    if (mode === 'guess-era') {
+    if (gameplay === 'guess-era') {
         return board.eraCount > 0;
     }
     return board.count > 0;
 }
 
-function bestLabel(board) {
-    const best = board.bestByMode ? board.bestByMode[state.mode] : null;
+function bestFor(board) {
+    const key = `${state.gameplay}:${state.difficulty}`;
+    return board.bestByMode ? board.bestByMode[key] : null;
+}
+
+function bestText(board, available) {
+    if (!available) {
+        return { text: '该玩法不可用', empty: true };
+    }
+    const best = bestFor(board);
     if (!best) {
         return { text: '还没有成绩', empty: true };
     }
@@ -183,31 +213,37 @@ function renderBoards() {
     const boards = state.boards;
     els.homeEmpty.hidden = boards.length > 0;
     els.boardGrid.hidden = boards.length === 0;
-    els.modeHint.hidden = true;
+    els.homeHint.hidden = true;
     if (boards.length === 0) {
         els.boardGrid.innerHTML = '';
         return;
     }
 
-    const supported = boards.filter(board => supportsMode(board, state.mode));
+    const supported = boards.filter(board => supportsGameplay(board, state.gameplay));
+    els.homeEmpty.hidden = supported.length > 0;
+    els.boardGrid.hidden = supported.length === 0;
+    els.homeHint.hidden = supported.length > 0;
     if (supported.length === 0) {
-        els.modeHint.textContent = `当前没有支持「${MODE_LABELS[state.mode]}」的板块`;
-        els.modeHint.hidden = false;
+        els.boardGrid.innerHTML = '';
+        if (boards.length > 0) {
+            els.homeHint.textContent = `当前没有支持「${GAMEPLAY_LABELS[state.gameplay]}」的板块`;
+            els.homeHint.hidden = false;
+        }
+        return;
     }
 
-    els.boardGrid.innerHTML = boards.map((board, index) => {
-        const available = supportsMode(board, state.mode);
-        const best = bestLabel(board);
-        const bestText = available ? best.text : '该模式不可用';
-        const bestClass = available && !best.empty ? '' : ' is-empty';
+    els.boardGrid.innerHTML = supported.map((board, index) => {
+        const best = bestText(board, true);
+        const bestClass = !best.empty ? '' : ' is-empty';
+        const cover = Array.from(board.name || '')[0] || ICONS.music;
         return `
-        <button class="board-card" type="button" data-index="${index}"${available ? '' : ' disabled'}>
-            <span class="board-cover" aria-hidden="true">${escapeHtml(Array.from(board.name)[0] || '')}${board.name ? '' : ICONS.music}</span>
+        <button class="board-card" type="button" data-index="${index}">
+            <span class="board-cover" aria-hidden="true">${escapeHtml(cover)}</span>
             <span class="board-body">
                 <span class="board-name">${escapeHtml(board.name)}</span>
                 <span class="board-meta">
-                    <span class="board-count">${board.count} 首歌</span>
-                    <span class="board-best${bestClass}">${escapeHtml(bestText)}</span>
+                    <span>${board.count} 首歌</span>
+                    <span class="board-best${bestClass}">${escapeHtml(best.text)}</span>
                 </span>
             </span>
             <span class="board-arrow" aria-hidden="true">${ICONS.chevron}</span>
@@ -215,14 +251,55 @@ function renderBoards() {
     }).join('');
 
     els.boardGrid.querySelectorAll('.board-card').forEach(card => {
-        card.addEventListener('click', () => openSheet(boards[Number(card.dataset.index)]));
+        card.addEventListener('click', () => openSheet(supported[Number(card.dataset.index)]));
     });
 }
 
-/* ==================== 开局设置 ==================== */
+function applySelections() {
+    els.gameplayOptions.querySelectorAll('.gameplay-card').forEach(card => {
+        const selected = card.dataset.gameplay === state.gameplay;
+        card.classList.toggle('is-selected', selected);
+        card.setAttribute('aria-pressed', String(selected));
+    });
+    els.difficultyOptions.querySelectorAll('.difficulty-option').forEach(button => {
+        const selected = button.dataset.difficulty === state.difficulty;
+        button.classList.toggle('is-selected', selected);
+        button.setAttribute('aria-pressed', String(selected));
+    });
+    els.difficultyHint.textContent = DIFFICULTY_HINTS[state.difficulty];
+    updateLibraryMeta();
+}
+
+function updateLibraryMeta() {
+    if (els.libraryMeta) {
+        els.libraryMeta.textContent = `${GAMEPLAY_LABELS[state.gameplay]} · ${DIFFICULTY_LABELS[state.difficulty]}`;
+    }
+}
+
+function selectGameplay(gameplay) {
+    if (!GAMEPLAY_LABELS[gameplay] || gameplay === state.gameplay) {
+        return;
+    }
+    state.gameplay = gameplay;
+    state.board = null;
+    applySelections();
+    renderBoards();
+}
+
+function selectDifficulty(difficulty) {
+    if (!DIFFICULTY_LABELS[difficulty] || difficulty === state.difficulty) {
+        return;
+    }
+    state.difficulty = difficulty;
+    state.board = null;
+    applySelections();
+    renderBoards();
+}
+
+/* ==================== 题数设置 ==================== */
 
 function openSheet(board) {
-    if (!board || !supportsMode(board, state.mode)) {
+    if (!board || !supportsGameplay(board, state.gameplay)) {
         return;
     }
     state.board = board;
@@ -271,29 +348,14 @@ function closeRules() {
     }
 }
 
-function applyModeSelection(mode) {
-    els.modeOptions.querySelectorAll('.mode-chip').forEach(chip => {
-        const selected = chip.dataset.mode === mode;
-        chip.classList.toggle('is-selected', selected);
-        chip.setAttribute('aria-pressed', String(selected));
-    });
-}
-
-function selectMode(mode) {
-    state.mode = mode;
-    state.board = null;
-    applyModeSelection(mode);
-    renderBoards();
-}
-
 function availableCount() {
     if (!state.board) {
         return 0;
     }
-    if (state.mode === 'guess-era') {
+    if (state.gameplay === 'guess-era') {
         return state.board.eraCount;
     }
-    if (state.mode === 'guess-singer') {
+    if (state.gameplay === 'guess-singer') {
         return state.board.singerCount;
     }
     return state.board.count;
@@ -304,15 +366,16 @@ function refreshSheetMeta() {
         return;
     }
     const available = availableCount();
-    const best = state.board.bestByMode ? state.board.bestByMode[state.mode] : null;
-    let text = `共 ${state.board.count} 首歌`;
-    if (state.mode === 'guess-era' || state.mode === 'guess-singer') {
-        text += ` · 本模式可用 ${available} 首`;
+    const best = bestFor(state.board);
+    const parts = [
+        `${GAMEPLAY_LABELS[state.gameplay]} · ${DIFFICULTY_LABELS[state.difficulty]}`,
+        `共 ${state.board.count} 首歌`
+    ];
+    if (state.gameplay === 'guess-era' || state.gameplay === 'guess-singer') {
+        parts.push(`本玩法可用 ${available} 首`);
     }
-    text += best
-        ? ` · 最高 ${best.score} 分（${best.questionCount} 题）`
-        : ' · 还没有成绩';
-    els.sheetMeta.textContent = text;
+    parts.push(best ? `最高 ${best.score} 分（${best.questionCount} 题）` : '还没有成绩');
+    els.sheetMeta.textContent = parts.join(' · ');
 }
 
 function refreshCountOptions() {
@@ -370,7 +433,7 @@ async function startSelected() {
     }
     const max = availableCount();
     if (max < 1) {
-        els.sheetError.textContent = state.mode === 'guess-era' ? '该板块无年代数据' : '该模式没有可用歌曲';
+        els.sheetError.textContent = state.gameplay === 'guess-era' ? '该板块无年代数据' : '该玩法没有可用歌曲';
         els.sheetError.hidden = false;
         return;
     }
@@ -385,7 +448,8 @@ async function startSelected() {
     state.config = {
         boardId: state.board.id,
         count,
-        mode: state.mode
+        gameplay: state.gameplay,
+        difficulty: state.difficulty
     };
 
     state.starting = true;
@@ -417,8 +481,9 @@ async function replay() {
 /* ==================== 结果页 ==================== */
 
 function renderResult(data) {
-    const modeLabel = MODE_LABELS[data.mode] || data.mode;
-    els.resultBoard.textContent = `${data.boardName} · ${data.questionCount} 题 · ${modeLabel}`;
+    const gameplay = GAMEPLAY_LABELS[data.gameplay] || data.gameplay;
+    const difficulty = DIFFICULTY_LABELS[data.difficulty] || data.difficulty;
+    els.resultBoard.textContent = `${data.boardName} · ${data.questionCount} 题 · ${gameplay} · ${difficulty}`;
 
     els.resultScore.textContent = String(data.total);
     const wrong = data.questionCount - data.correctCount - data.skippedCount;
@@ -426,9 +491,9 @@ function renderResult(data) {
         `满分 ${data.totalPossible} · 答对 ${data.correctCount} · 答错 ${wrong} · 跳过 ${data.skippedCount}`;
 
     if (data.newRecord) {
-        els.resultBest.innerHTML = `<span class="record-badge">新纪录</span> 本模式最高分 ${data.best ? data.best.score : data.total} 分`;
+        els.resultBest.innerHTML = `<span class="record-badge">新纪录</span> 本组合最高分 ${data.best ? data.best.score : data.total} 分`;
     } else if (data.best) {
-        els.resultBest.textContent = `本模式最高分 ${data.best.score} 分（${data.best.questionCount} 题）`;
+        els.resultBest.textContent = `本组合最高分 ${data.best.score} 分（${data.best.questionCount} 题）`;
     } else {
         els.resultBest.textContent = '';
     }
@@ -437,9 +502,6 @@ function renderResult(data) {
         const modifier = item.skipped ? 'is-skipped' : (item.correct ? 'is-correct' : 'is-wrong');
         const icon = item.skipped ? ICONS.skip : (item.correct ? ICONS.check : ICONS.x);
         const time = item.skipped ? '跳过' : `用时 ${formatSeconds(item.elapsedMs)}`;
-        const continueTag = item.usedContinue
-            ? ` · 继续听 ${item.continueCount} 次`
-            : '';
         let secondary = item.artist || '未知歌手';
         if (item.answerKind === 'artist') {
             secondary = `《${item.title}》`;
@@ -454,8 +516,8 @@ function renderResult(data) {
                     <span class="result-artist">${escapeHtml(secondary)}</span>
                 </span>
                 <span class="result-nums">
-                    <span class="result-time">${time}${continueTag}</span>
-                    <strong class="result-points">${item.score} 分</strong>
+                    <span class="result-time">${time}</span>
+                    <strong class="result-points">${formatScore(item.score)} 分</strong>
                 </span>
             </li>`;
     }).join('');
@@ -470,6 +532,18 @@ function renderResult(data) {
 function goHome() {
     game.abort();
     showScreen('home');
+    updateLibraryMeta();
+    loadBoards();
+}
+
+function goLibrary() {
+    if (state.starting) {
+        return;
+    }
+    game.abort();
+    showScreen('library');
+    updateLibraryMeta();
+    renderBoards();
     loadBoards();
 }
 

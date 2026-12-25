@@ -16,7 +16,7 @@
     <header class="topbar">
         <a class="brand" href="./" id="brandLink">
             <span class="brand-logo" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
             </span>
             <span class="brand-text">
                 <strong>拾音</strong>
@@ -28,7 +28,7 @@
                 <svg class="icon-sound-on" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
                 <svg class="icon-sound-off" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
             </button>
-            <button id="rulesBtn" class="icon-btn rules-btn" type="button" aria-label="玩法规则" aria-haspopup="dialog" aria-controls="rulesSheet">
+            <button id="rulesBtn" class="icon-btn" type="button" aria-label="玩法规则" aria-haspopup="dialog" aria-controls="rulesSheet">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
             </button>
         </div>
@@ -37,22 +37,68 @@
     <main>
         <!-- ==================== 首页 ==================== -->
         <section id="screenHome" class="screen">
-            <fieldset class="field-group home-modes">
-                <legend>模式</legend>
-                <div id="modeOptions" class="mode-options">
-                    <button class="mode-chip" data-mode="normal" type="button">猜歌名</button>
-                    <button class="mode-chip" data-mode="preview10" type="button">急速抢答</button>
-                    <button class="mode-chip" data-mode="guess-singer" type="button">猜歌手</button>
-                    <button class="mode-chip" data-mode="guess-era" type="button">猜年代</button>
+            <fieldset class="home-modes">
+                <legend>玩法</legend>
+                <div id="gameplayOptions" class="gameplay-options">
+                    <button class="gameplay-card is-selected" data-gameplay="guess-name" type="button" aria-pressed="true">
+                        <span class="gameplay-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h10M4 17h7"/></svg>
+                        </span>
+                        <span class="gameplay-copy">
+                            <span class="gameplay-name">猜歌名</span>
+                        <span class="gameplay-desc">暂停后写歌名</span>
+                        </span>
+                    </button>
+                    <button class="gameplay-card" data-gameplay="guess-singer" type="button" aria-pressed="false">
+                        <span class="gameplay-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg>
+                        </span>
+                        <span class="gameplay-copy">
+                            <span class="gameplay-name">猜歌手</span>
+                        <span class="gameplay-desc">暂停后写歌手</span>
+                        </span>
+                    </button>
+                    <button class="gameplay-card" data-gameplay="guess-era" type="button" aria-pressed="false">
+                        <span class="gameplay-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                        </span>
+                        <span class="gameplay-copy">
+                            <span class="gameplay-name">猜年代</span>
+                        <span class="gameplay-desc">暂停后选年代</span>
+                        </span>
+                    </button>
                 </div>
-                <p id="modeHint" class="hint" hidden></p>
             </fieldset>
 
-            <div class="section-head">
-                <h2>板块</h2>
-                <button id="refreshBoards" class="link-btn" type="button">刷新题库</button>
+            <button id="chooseBoardBtn" class="btn btn-primary btn-block home-cta" type="button">选择题库</button>
+
+            <div class="home-difficulty">
+                <div class="difficulty-row">
+                    <span class="difficulty-label">难度</span>
+                    <div id="difficultyOptions" class="difficulty-options" role="group" aria-label="难度">
+                        <button class="difficulty-option is-selected" data-difficulty="normal" type="button" aria-pressed="true">普通</button>
+                        <button class="difficulty-option" data-difficulty="hard" type="button" aria-pressed="false">困难</button>
+                    </div>
+                </div>
+                <p id="difficultyHint" class="difficulty-hint">按用时计分，不限播放时长</p>
+            </div>
+        </section>
+
+        <!-- ==================== 选题库 ==================== -->
+        <section id="screenLibrary" class="screen" hidden>
+            <div class="library-head">
+                <div class="library-heading">
+                    <button id="libraryBackBtn" class="back-btn" type="button">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                        返回
+                    </button>
+                    <h2>选择题库</h2>
+                    <p id="libraryMeta" class="library-meta"></p>
+                </div>
+                <button id="refreshBoards" class="link-btn" type="button">刷新</button>
             </div>
 
+            <p id="homeHint" class="notice" hidden></p>
             <div id="boardGrid" class="board-grid"></div>
 
             <div id="homeEmpty" class="empty" hidden>
@@ -68,7 +114,7 @@
             <div class="game-header">
                 <div class="game-meta">
                     <span id="gameBoardName" class="game-board"></span>
-                    <span id="gameModeBadge" class="game-mode" hidden></span>
+                    <span id="gameModeBadge" class="game-mode"></span>
                 </div>
                 <div class="game-progress">
                     <span id="questionIndex" class="question-index">第 1 / 10 题</span>
@@ -77,18 +123,16 @@
             </div>
 
             <div class="audio-stage">
-                <div class="audio-row">
-                    <button id="playBtn" class="play-btn" type="button" aria-label="播放">
-                        <svg class="icon-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg>
-                        <svg class="icon-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
-                    </button>
-                    <div class="audio-body">
-                        <div class="progress"><div id="progressFill" class="progress-fill"></div></div>
-                        <div class="audio-meta">
-                            <span id="audioTime">0.0s</span>
-                            <span id="audioLimit"></span>
-                        </div>
-                    </div>
+                <button id="playBtn" class="play-btn" type="button" aria-label="播放">
+                    <svg class="icon-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg>
+                    <svg class="icon-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+                </button>
+                <div id="audioProgress" class="progress" role="progressbar" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <div id="progressFill" class="progress-fill"></div>
+                </div>
+                <div class="progress-meta">
+                    <span id="audioTime" class="progress-time">0.0s</span>
+                    <span id="audioLimit" class="progress-limit"></span>
                 </div>
                 <p id="playHint" class="play-hint">点击播放</p>
             </div>
@@ -97,13 +141,11 @@
                 <label id="answerLabel" for="answerInput" class="field-label">歌名</label>
                 <input id="answerInput" class="text-input" type="text" maxlength="200"
                        placeholder="输入歌名" enterkeyhint="done" autocomplete="off">
-                <div id="eraChoices" class="era-choices" hidden></div>
+                <div id="eraChoices" class="era-choices" role="group" aria-label="选择年代" hidden></div>
                 <div class="answer-actions">
-                    <button id="submitBtn" class="btn btn-secondary" type="submit" disabled>提交答案</button>
-                    <button id="continueBtn" class="btn btn-secondary" type="button" disabled>继续听</button>
-                    <button id="skipBtn" class="btn btn-secondary" type="button">跳过这题</button>
+                    <button id="submitBtn" class="btn btn-secondary" type="submit" disabled>提交</button>
+                    <button id="skipBtn" class="btn btn-secondary" type="button">跳过</button>
                 </div>
-                <p id="answerHint" class="hint" hidden></p>
             </form>
 
             <div id="revealPanel" class="reveal" hidden>
@@ -131,13 +173,13 @@
 
             <div class="result-actions">
                 <button id="replayBtn" class="btn btn-primary" type="button">再来一局</button>
-                <button id="backHomeBtn" class="btn btn-ghost" type="button">换板块</button>
+                <button id="backHomeBtn" class="btn btn-secondary" type="button">换板块</button>
             </div>
         </section>
     </main>
 </div>
 
-<!-- ==================== 开局设置弹层 ==================== -->
+<!-- ==================== 题数设置弹层 ==================== -->
 <div id="startSheet" class="sheet" hidden>
     <div class="sheet-backdrop" data-close="true"></div>
     <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -182,36 +224,42 @@
         </div>
         <div class="rules-body">
             <section class="rules-section">
-                <h3>模式玩法</h3>
+                <h3>玩法</h3>
                 <dl class="rules-grid">
                     <div class="rules-row"><dt>猜歌名</dt><dd>播放歌曲，暂停后输入歌名，只判定歌名。</dd></div>
-                    <div class="rules-row"><dt>猜歌手</dt><dd>播放歌曲，暂停后输入歌手名；多位歌手答对其中一位即可。</dd></div>
-                    <div class="rules-row"><dt>猜年代</dt><dd>播放歌曲，暂停后选择歌曲所属年代。</dd></div>
-                    <div class="rules-row"><dt>急速抢答</dt><dd>只播放前 10 秒，到点自动暂停并锁定。</dd></div>
+                    <div class="rules-row"><dt>猜歌手</dt><dd>播放歌曲，暂停后输入歌手名；多位歌手中答对一位即可。</dd></div>
+                    <div class="rules-row"><dt>猜年代</dt><dd>播放歌曲，暂停后选择一个年代，再点「提交」。</dd></div>
                 </dl>
+            </section>
+            <section class="rules-section">
+                <h3>难度</h3>
+                <ul class="rules-text">
+                    <li><strong>普通</strong>：不限播放时长。可反复播放、暂停，暂停时计时冻结，继续播放则累计。</li>
+                    <li><strong>困难</strong>：三种玩法都只播前 10 秒；到点自动暂停、停止播放并锁定，不能再继续播放。</li>
+                </ul>
             </section>
             <section class="rules-section">
                 <h3>计分</h3>
                 <ul class="rules-text">
-                    <li><strong>猜歌名 / 猜歌手 / 猜年代</strong>：答对时按用时计分，3 秒内 100 分，之后每满 1 秒扣 1 分，最低 0 分。</li>
-                    <li><strong>急速抢答</strong>：答对 100 分，否则 0 分；用时不计分。</li>
+                    <li><strong>总分 100 分</strong>：单题满分 = 100 ÷ 本局题数，内部高精度计算，单题展示保留两位小数。各题得分累加后四舍五入到整数。</li>
+                    <li><strong>普通难度</strong>：答对得分 = 单题满分 × 时间分 ÷ 100。用时不超过 3 秒得 100 时间分，之后每满 1 个整数秒扣 1 分，最低 0 分；暂停时冻结、继续播放累加。</li>
+                    <li><strong>困难难度</strong>：答对得该题满分，答错或跳过 0 分；用时不计分。</li>
                     <li><strong>答错 / 跳过</strong>：0 分。</li>
                 </ul>
             </section>
             <section class="rules-section">
-                <h3>继续听</h3>
+                <h3>作答</h3>
                 <ul class="rules-text">
-                    <li>猜歌名 / 猜歌手 / 猜年代暂停后可点「继续听」，计时继续累加。</li>
-                    <li>本题答对时扣 10 分，每题最多扣一次，多次继续听不叠加。</li>
-                    <li>答错或跳过本题为 0 分，不再额外扣分。</li>
-                    <li>急速抢答不可继续听。</li>
+                    <li>先点播放；暂停后才能提交或跳过。</li>
+                    <li>提交不会自动跳转：查看对错、正确答案和本题得分，再点「下一题」继续；最后一题按钮为「查看结果」。</li>
+                    <li>跳过需二次确认：第一次点「跳过」按钮变红并显示「再点一次确认跳过」，3 秒内再点才生效；确认后立即停音频、锁计时并记 0 分，同时显示正确答案。同样需点「下一题」继续，最后一题点「查看结果」结算。</li>
                 </ul>
             </section>
             <section class="rules-section">
                 <h3>记录</h3>
                 <ul class="rules-text">
-                    <li>跳过记 0 分。</li>
-                    <li>最高分按「板块 + 模式」分别记录。</li>
+                    <li>最高分按「板块 + 玩法 + 难度」分别记录。</li>
+                    <li>旧版最高分会在首次启动时自动迁移，迁移前备份原文件。</li>
                 </ul>
             </section>
         </div>

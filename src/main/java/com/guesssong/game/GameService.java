@@ -1,5 +1,6 @@
 package com.guesssong.game;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -40,9 +41,6 @@ public class GameService {
     /** 客户端上报用时最多认 30 分钟，防止乱传 */
     private static final long MAX_ELAPSED_MS = 30L * 60L * 1000L;
 
-    /** 继续听次数的合理上限，防止乱传 */
-    private static final int MAX_CONTINUE_COUNT = 99;
-
     private final Map<String, GameSession> sessions = new ConcurrentHashMap<>();
     private final MusicScanner scanner;
     private final HighScoreStore highScores;
@@ -73,15 +71,15 @@ public class GameService {
 
         List<Song> pool = board.songs().stream().filter(mode::accepts).toList();
         if (pool.isEmpty()) {
-            throw new BadRequestException(mode == GameMode.GUESS_ERA
+            throw new BadRequestException(mode.gameplay() == Gameplay.GUESS_ERA
                     ? "该板块没有带年代信息的歌曲"
-                    : "该板块没有可用于这个模式的歌曲");
+                    : "该板块没有可用于这个玩法的歌曲");
         }
         if (count < 1) {
             throw new BadRequestException("题数至少为 1");
         }
         if (count > pool.size()) {
-            throw new BadRequestException("该板块这个模式只有 " + pool.size() + " 首歌，题数不能超过它");
+            throw new BadRequestException("该板块这个玩法只有 " + pool.size() + " 首歌，题数不能超过它");
         }
         if (count > MAX_QUESTIONS_PER_GAME) {
             throw new BadRequestException("一局最多 " + MAX_QUESTIONS_PER_GAME + " 题");
@@ -91,17 +89,16 @@ public class GameService {
         Collections.shuffle(shuffled, ThreadLocalRandom.current());
         List<Question> questions = shuffled.subList(0, count).stream().map(Question::new).toList();
 
-        int limitSeconds = mode.preview() ? properties.getPreviewSeconds() : 0;
+        int limitSeconds = mode.difficulty() == Difficulty.HARD ? properties.getPreviewSeconds() : 0;
         GameSession session = new GameSession(UUID.randomUUID().toString(), board, mode, limitSeconds, questions);
         sessions.put(session.id(), session);
 
-        log.info("新对局 {}：板块「{}」，{} 题，模式 {}，可选题库 {} 首",
-                session.id(), board.name(), count, mode.code(), pool.size());
+        log.info("新对局 {}：板块「{}」，{} 题，玩法 {}，难度 {}，可选题库 {} 首",
+                session.id(), board.name(), count, mode.gameplay().code(), mode.difficulty().code(), pool.size());
         return session;
     }
 
-    public Question answer(String gameId, int index, String answer, long elapsedMs,
-                           boolean usedContinue, int continueCount) {
+    public Question answer(String gameId, int index, String answer, long elapsedMs) {
         GameSession session = requireSession(gameId);
         Question question;
         synchronized (session) {
@@ -117,29 +114,19 @@ public class GameService {
             boolean correct = judge(session.mode(), song, answer);
 
             long safeElapsed = Math.max(0L, Math.min(elapsedMs, MAX_ELAPSED_MS));
-            boolean allowContinue = session.mode().allowsContinue();
-            boolean safeUsed = allowContinue && (usedContinue || continueCount > 0);
-            int safeCount = safeUsed
-                    ? Math.max(1, Math.min(continueCount > 0 ? continueCount : 1, MAX_CONTINUE_COUNT))
-                    : 0;
-
-            int score;
-            int deduction;
+            int questionCount = session.questions().size();
+            BigDecimal score;
             if (session.mode().fixedScore()) {
-                // 急速抢答：答对固定 100，答错/跳过 0；用时和继续听都不参与计分
-                score = ScoreCalculator.fixedScore(correct);
-                deduction = 0;
-                safeUsed = false;
-                safeCount = 0;
+                // 困难难度：答对得到单题满分 100/N，答错 0；用时和暂停都不参与计分
+                score = ScoreCalculator.fixedScore(correct, questionCount);
             } else {
-                score = ScoreCalculator.finalScore(correct, safeElapsed, safeUsed);
-                deduction = ScoreCalculator.deduction(correct, safeUsed);
+                score = ScoreCalculator.finalScore(correct, safeElapsed, questionCount);
             }
-            question.resolveAnswer(correct, safeElapsed, score, safeUsed, safeCount, deduction);
+            question.resolveAnswer(correct, safeElapsed, score);
 
-            log.info("对局 {} 第 {} 题（{}）：{}，用时 {}ms，继续听 {} 次，得分 {}",
+            log.info("对局 {} 第 {} 题（{}）：{}，用时 {}ms，得分 {}",
                     gameId, index + 1, session.mode().code(),
-                    correct ? "答对" : "答错", safeElapsed, safeCount, score);
+                    correct ? "答对" : "答错", safeElapsed, score);
         }
         return question;
     }
@@ -179,16 +166,18 @@ public class GameService {
                 throw new ConflictException("还有题目没有作答，无法结算");
             }
 
-            int total = session.totalScore();
-            int totalPossible = session.questions().size() * 100;
+            int total = ScoreCalculator.roundedTotal(session.totalScore());
+            int totalPossible = 100;
+            GameMode mode = session.mode();
             boolean newRecord = highScores.submit(
-                    session.board().id(), session.mode().code(), total, totalPossible,
+                    session.board().id(), mode.gameplay().code(), mode.difficulty().code(), total,
                     session.questions().size(), Instant.now());
 
             sessions.remove(gameId);
-            HighScore best = highScores.best(session.board().id(), session.mode().code()).orElse(null);
-            log.info("对局 {} 结算：模式 {}，总分 {} / {}，新纪录={}",
-                    gameId, session.mode().code(), total, totalPossible, newRecord);
+            HighScore best = highScores.best(session.board().id(),
+                    mode.gameplay().code(), mode.difficulty().code()).orElse(null);
+            log.info("对局 {} 结算：玩法 {}，难度 {}，总分 {} / {}，新纪录={}",
+                    gameId, mode.gameplay().code(), mode.difficulty().code(), total, totalPossible, newRecord);
 
             return new FinishedGame(session, total, totalPossible, best, newRecord);
         }

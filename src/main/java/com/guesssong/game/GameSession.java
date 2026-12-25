@@ -1,5 +1,6 @@
 package com.guesssong.game;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -61,8 +62,8 @@ public class GameSession {
         return questions.stream().allMatch(Question::answered);
     }
 
-    public int totalScore() {
-        return questions.stream().mapToInt(Question::score).sum();
+    public BigDecimal totalScore() {
+        return questions.stream().map(Question::score).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     public int correctCount() {

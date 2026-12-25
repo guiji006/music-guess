@@ -1,16 +1,18 @@
 import { api } from './api.js';
 import { Timer, GameAudio } from './player.js';
 import { playSfx } from './sfx.js';
-import { $, showScreen, formatSeconds, toast } from './ui.js';
+import { $, showScreen, formatSeconds, formatScore, toast } from './ui.js';
 
-const AUTO_NEXT_MS = 2200;
-const LAST_QUESTION_REVEAL_MS = 1600;
 
-const MODE_LABELS = {
-    normal: '猜歌名',
-    preview10: '急速抢答',
+const GAMEPLAY_LABELS = {
+    'guess-name': '猜歌名',
     'guess-singer': '猜歌手',
     'guess-era': '猜年代'
+};
+
+const DIFFICULTY_LABELS = {
+    normal: '普通',
+    hard: '困难'
 };
 
 const ERA_LABELS = {
@@ -22,7 +24,8 @@ const ERA_LABELS = {
 };
 
 /**
- * 游戏屏：播放/暂停、继续听、计时、作答、跳过、展示答案、结算。
+ * 游戏屏：大圆形播放/暂停、进度条、计时、作答、跳过、展示答案、结算。
+ * 普通难度可反复暂停/继续；困难难度到 10 秒后由 GameAudio 自动暂停并锁定。
  */
 export class GameScreen {
 
@@ -31,24 +34,22 @@ export class GameScreen {
         this.onExit = onExit;
         this.state = null;
         this.config = null;
-        this.autoTimer = null;
 
         this.els = {
             playBtn: $('#playBtn'),
             playHint: $('#playHint'),
-            timerText: $('#timerText'),
             questionIndex: $('#questionIndex'),
+            timerText: $('#timerText'),
             audioTime: $('#audioTime'),
             audioLimit: $('#audioLimit'),
             progressFill: $('#progressFill'),
+            audioProgress: $('#audioProgress'),
             answerForm: $('#answerForm'),
             answerLabel: $('#answerLabel'),
             answerInput: $('#answerInput'),
             eraChoices: $('#eraChoices'),
             submitBtn: $('#submitBtn'),
-            continueBtn: $('#continueBtn'),
             skipBtn: $('#skipBtn'),
-            answerHint: $('#answerHint'),
             revealPanel: $('#revealPanel'),
             revealVerdict: $('#revealVerdict'),
             revealLabel: $('#revealLabel'),
@@ -63,6 +64,8 @@ export class GameScreen {
 
         this.quitArmed = false;
         this.quitTimer = null;
+        this.skipArmed = false;
+        this.skipTimer = null;
 
         this.timer = new Timer({ onTick: ms => this.renderTimer(ms) });
         this.audio = new GameAudio($('#audio'), {
@@ -77,7 +80,6 @@ export class GameScreen {
 
     bindEvents() {
         this.els.playBtn.addEventListener('click', () => this.togglePlay());
-        this.els.continueBtn.addEventListener('click', () => this.continueListening());
         this.els.answerForm.addEventListener('submit', event => {
             event.preventDefault();
             this.submitAnswer();
@@ -108,16 +110,14 @@ export class GameScreen {
                 game,
                 index: 0,
                 phase: 'idle',
-                locked: false,
                 finishing: false,
-                results: [],
-                usedContinue: false,
-                continueCount: 0,
-                continueAllowed: game.mode !== 'preview10'
+                sending: false,
+                selectedEra: null,
+                results: []
             };
             this.els.gameBoardName.textContent = game.boardName;
-            this.els.gameModeBadge.hidden = false;
-            this.els.gameModeBadge.textContent = MODE_LABELS[game.mode] || game.mode;
+            this.els.gameModeBadge.textContent =
+                `${GAMEPLAY_LABELS[game.gameplay] || game.gameplay} · ${DIFFICULTY_LABELS[game.difficulty] || game.difficulty}`;
             this.configureAnswerUi(game);
             showScreen('game');
             this.loadQuestion(0);
@@ -131,7 +131,6 @@ export class GameScreen {
     configureAnswerUi(game) {
         const kind = game.answerKind;
         this.els.answerInput.hidden = kind === 'era';
-        this.els.submitBtn.hidden = kind === 'era';
         this.els.eraChoices.hidden = kind !== 'era';
 
         if (kind === 'artist') {
@@ -151,7 +150,8 @@ export class GameScreen {
                 button.type = 'button';
                 button.className = 'era-option';
                 button.dataset.era = code;
-                button.innerHTML = `<span>${code}</span><small>${ERA_LABELS[code] || ''}</small>`;
+                button.setAttribute('aria-pressed', 'false');
+                button.textContent = ERA_LABELS[code] || code;
                 this.els.eraChoices.appendChild(button);
             }
         }
@@ -162,13 +162,12 @@ export class GameScreen {
         if (!state) {
             return;
         }
-        clearTimeout(this.autoTimer);
         this.resetQuit();
+        this.resetSkip();
         state.index = index;
         state.phase = 'idle';
-        state.locked = false;
-        state.usedContinue = false;
-        state.continueCount = 0;
+        state.sending = false;
+        state.selectedEra = null;
 
         this.timer.reset();
         this.audio.reset();
@@ -185,31 +184,24 @@ export class GameScreen {
         this.els.audioTime.textContent = '0.0s';
         this.els.audioLimit.textContent = state.game.limitSeconds > 0 ? `/ ${state.game.limitSeconds}s` : '';
         this.els.progressFill.style.width = '0%';
+        this.els.audioProgress.setAttribute('aria-valuenow', '0');
 
         this.els.answerForm.hidden = false;
         this.els.revealPanel.hidden = true;
         this.els.answerInput.value = '';
         this.els.answerInput.disabled = false;
         this.els.submitBtn.disabled = true;
-        this.els.continueBtn.disabled = true;
         this.els.skipBtn.disabled = false;
         this.els.nextBtn.hidden = true;
         this.setEraDisabled(true);
+        this.resetEraSelection();
+    }
 
-        const kind = state.game.answerKind;
-        if (kind === 'era') {
-            this.els.answerHint.textContent = '先点播放，然后点选一个年代提交；选完即锁定计时。';
-        } else if (kind === 'artist') {
-            this.els.answerHint.textContent = '先点播放，暂停后才能提交；答对其中一位歌手即可。';
-        } else {
-            if (state.game.mode === 'preview10') {
-                this.els.answerHint.textContent = '急速抢答：答对 100 分，答错 0 分；只播前 10 秒，继续听不可用。';
-            } else {
-                this.els.answerHint.textContent = state.game.limitSeconds > 0
-                    ? `到 ${state.game.limitSeconds} 秒会自动暂停并锁定；暂停后可提交。`
-                    : '先点播放，暂停后才能提交；也可以直接跳过。';
-            }
-        }
+    resetEraSelection() {
+        this.els.eraChoices.querySelectorAll('.era-option').forEach(button => {
+            button.classList.remove('is-selected');
+            button.setAttribute('aria-pressed', 'false');
+        });
     }
 
     setEraDisabled(disabled) {
@@ -218,51 +210,81 @@ export class GameScreen {
         });
     }
 
+    updateSubmitState() {
+        const state = this.state;
+        if (!state) {
+            return;
+        }
+        const canSubmitPhase = state.phase === 'paused' || state.phase === 'limited' || state.phase === 'ended';
+        const hasAnswer = state.game.answerKind !== 'era' || Boolean(state.selectedEra);
+        this.els.submitBtn.disabled = !(canSubmitPhase && hasAnswer && !state.sending && !state.finishing);
+    }
+
     renderTimer(ms) {
         if (this.els.timerText) {
             this.els.timerText.textContent = formatSeconds(ms);
         }
     }
 
+    /**
+     * 沿用原来的音频进度逻辑：困难用 10 秒上限，普通用音频总时长。
+     * 进度条只调整位置和大小；这里同时把已播时间、总时长回显在进度条下方。
+     */
     renderAudioTime(current, duration) {
         const position = Number.isFinite(current) ? Math.max(0, current) : 0;
-        const span = this.audio.limit > 0 ? this.audio.limit : (duration > 0 ? duration : 0);
+        const span = this.audio.limit > 0 ? this.audio.limit : (duration > 0 && Number.isFinite(duration) ? duration : 0);
+        const percent = span > 0 ? Math.min(100, Math.max(0, (position / span) * 100)) : 0;
         this.els.audioTime.textContent = `${position.toFixed(1)}s`;
-        this.els.progressFill.style.width = span > 0
-            ? `${Math.min(100, (position / span) * 100)}%`
-            : '0%';
+        if (this.audio.limit > 0) {
+            this.els.audioLimit.textContent = `/ ${this.audio.limit}s`;
+        } else {
+            this.els.audioLimit.textContent = duration > 0 && Number.isFinite(duration)
+                ? `/ ${duration.toFixed(0)}s`
+                : '';
+        }
+        this.els.progressFill.style.width = `${percent}%`;
+        this.els.audioProgress.setAttribute('aria-valuenow', String(Math.round(percent)));
     }
 
     async togglePlay() {
         const state = this.state;
-        if (!state || (state.phase !== 'idle' && state.phase !== 'playing')) {
+        if (!state || state.sending || state.finishing) {
             return;
         }
         if (state.phase === 'playing') {
             this.pauseByUser();
             return;
         }
-
+        if (state.phase !== 'idle' && state.phase !== 'paused') {
+            return;
+        }
+        const previousPhase = state.phase;
         state.phase = 'playing';
-        state.locked = false;
         this.els.playBtn.classList.add('is-playing');
         this.els.playBtn.setAttribute('aria-label', '暂停');
         this.els.playHint.textContent = '播放中';
         this.timer.start();
+        if (state.game.answerKind === 'era') {
+            this.setEraDisabled(false);
+        }
+        this.updateSubmitState();
 
         try {
             await this.audio.play();
         } catch (error) {
+            if (this.state !== state) {
+                return;
+            }
             this.timer.stop();
-            state.phase = 'idle';
+            state.phase = previousPhase;
             this.els.playBtn.classList.remove('is-playing');
             this.els.playBtn.setAttribute('aria-label', '播放');
-            this.els.playHint.textContent = '点击播放';
+            this.els.playHint.textContent = previousPhase === 'paused' ? '已暂停' : '点击播放';
+            if (previousPhase === 'idle') {
+                this.setEraDisabled(true);
+            }
+            this.updateSubmitState();
             toast('浏览器没能播放音频，请检查音量后再点一次播放');
-            return;
-        }
-        if (state.game.answerKind === 'era') {
-            this.setEraDisabled(false);
         }
     }
 
@@ -274,54 +296,13 @@ export class GameScreen {
         this.audio.pause();
         this.timer.stop();
         state.phase = 'paused';
-        state.locked = true;
-
-        this.els.playBtn.disabled = true;
         this.els.playBtn.classList.remove('is-playing');
-        this.els.playHint.textContent = '已暂停';
-        this.els.continueBtn.disabled = !state.continueAllowed;
-        this.els.submitBtn.disabled = false;
-        this.setEraDisabled(false);
-
-        const kind = state.game.answerKind;
-        if (kind === 'era') {
-            this.els.answerHint.textContent = '点选一个年代提交；选完即锁定计时。';
-        } else {
-            this.els.answerHint.textContent = '输入后提交；答错会显示正确答案。';
-            this.els.answerInput.focus({ preventScroll: true });
-        }
-    }
-
-    async continueListening() {
-        const state = this.state;
-        if (!state || state.phase !== 'paused' || !state.continueAllowed) {
-            return;
-        }
-        this.els.continueBtn.disabled = true;
-        try {
-            await this.audio.play();
-        } catch (error) {
-            this.els.continueBtn.disabled = false;
-            toast('浏览器没能继续播放，请再点一次');
-            return;
-        }
-
-        this.timer.start();
-        state.phase = 'playing';
-        state.locked = false;
-        state.usedContinue = true;
-        state.continueCount += 1;
-
+        this.els.playBtn.setAttribute('aria-label', '播放');
         this.els.playBtn.disabled = false;
-        this.els.playBtn.classList.add('is-playing');
-        this.els.playBtn.setAttribute('aria-label', '暂停');
-        this.els.playHint.textContent = '播放中';
-        this.els.submitBtn.disabled = true;
-        this.els.answerHint.textContent = '继续播放中；再次暂停后可提交。';
-        if (state.game.answerKind === 'era') {
-            this.setEraDisabled(false);
-        } else {
-            this.setEraDisabled(true);
+        this.els.playHint.textContent = '已暂停';
+        this.updateSubmitState();
+        if (state.game.answerKind !== 'era') {
+            this.els.answerInput.focus({ preventScroll: true });
         }
     }
 
@@ -332,23 +313,30 @@ export class GameScreen {
         }
         this.timer.stop();
         state.phase = 'limited';
-        state.locked = true;
-
         this.els.playBtn.disabled = true;
         this.els.playBtn.classList.remove('is-playing');
+        this.els.playBtn.setAttribute('aria-label', '播放');
         this.els.playHint.textContent = `已播满 ${state.game.limitSeconds} 秒`;
-        this.els.continueBtn.disabled = true;
-        this.els.submitBtn.disabled = false;
-        this.setEraDisabled(false);
-        this.els.answerHint.textContent = `前 ${state.game.limitSeconds} 秒已播完，凭记忆作答吧。`;
+        this.updateSubmitState();
         if (state.game.answerKind !== 'era') {
             this.els.answerInput.focus({ preventScroll: true });
         }
     }
 
     handleEnded() {
-        if (this.state && this.state.phase === 'playing') {
-            this.els.playHint.textContent = '播放结束';
+        const state = this.state;
+        if (!state || state.phase !== 'playing') {
+            return;
+        }
+        this.timer.stop();
+        state.phase = 'ended';
+        this.els.playBtn.disabled = true;
+        this.els.playBtn.classList.remove('is-playing');
+        this.els.playBtn.setAttribute('aria-label', '播放');
+        this.els.playHint.textContent = '播放结束';
+        this.updateSubmitState();
+        if (state.game.answerKind !== 'era') {
+            this.els.answerInput.focus({ preventScroll: true });
         }
     }
 
@@ -356,49 +344,55 @@ export class GameScreen {
         toast('这首歌的音频无法播放，可能是格式或文件问题，可以先跳过');
     }
 
+    chooseEra(code) {
+        const state = this.state;
+        if (!state || state.sending || state.phase === 'revealed' || state.phase === 'idle' || state.phase === 'skipping') {
+            return;
+        }
+        if (!ERA_LABELS[code]) {
+            return;
+        }
+        state.selectedEra = code;
+        this.els.eraChoices.querySelectorAll('.era-option').forEach(button => {
+            const selected = button.dataset.era === code;
+            button.classList.toggle('is-selected', selected);
+            button.setAttribute('aria-pressed', String(selected));
+        });
+        this.updateSubmitState();
+    }
+
     async submitAnswer() {
         const state = this.state;
-        if (!state || (state.phase !== 'paused' && state.phase !== 'limited')) {
+        if (!state || state.sending || state.finishing || state.phase === 'revealed' || state.phase === 'skipping') {
+            return;
+        }
+        if (state.phase !== 'paused' && state.phase !== 'limited' && state.phase !== 'ended') {
             toast('请先暂停，再提交答案');
             return;
         }
+
+        let answer;
         if (state.game.answerKind === 'era') {
-            return;
-        }
-        const answer = this.els.answerInput.value.trim();
-        if (!answer) {
-            toast(state.game.answerKind === 'artist' ? '先输入歌手名再提交' : '先输入歌名再提交');
-            this.els.answerInput.focus({ preventScroll: true });
-            return;
+            if (!state.selectedEra) {
+                toast('先选择一个年代');
+                return;
+            }
+            answer = state.selectedEra;
+        } else {
+            answer = this.els.answerInput.value.trim();
+            if (!answer) {
+                toast(state.game.answerKind === 'artist' ? '先输入歌手名再提交' : '先输入歌名再提交');
+                this.els.answerInput.focus({ preventScroll: true });
+                return;
+            }
         }
         await this.sendAnswer(answer);
     }
 
-    async chooseEra(code) {
-        const state = this.state;
-        if (!state || state.phase === 'revealed') {
-            return;
-        }
-        if (state.phase === 'idle') {
-            toast('先点播放，再选年代');
-            return;
-        }
-        if (state.phase === 'playing') {
-            this.audio.pause();
-            this.timer.stop();
-            state.locked = true;
-            state.phase = 'paused';
-            this.els.playBtn.disabled = true;
-            this.els.playBtn.classList.remove('is-playing');
-            this.els.playHint.textContent = '已选年代，计时已锁定';
-        }
-        await this.sendAnswer(code);
-    }
-
     async sendAnswer(answer) {
         const state = this.state;
+        state.sending = true;
         this.els.submitBtn.disabled = true;
-        this.els.continueBtn.disabled = true;
         this.els.skipBtn.disabled = true;
         this.els.answerInput.disabled = true;
         this.setEraDisabled(true);
@@ -407,49 +401,96 @@ export class GameScreen {
             const result = await api.answer(state.game.gameId, {
                 index: state.index,
                 answer,
-                elapsedMs: Math.round(this.timer.elapsed),
-                usedContinue: state.usedContinue,
-                continueCount: state.continueCount
+                elapsedMs: Math.round(this.timer.elapsed)
             });
+            if (this.state !== state) {
+                return;
+            }
             state.results.push(result);
+            state.sending = false;
             this.showReveal(result, false);
         } catch (error) {
+            if (this.state !== state) {
+                return;
+            }
             toast(error.message);
-            this.els.submitBtn.disabled = false;
+            state.sending = false;
             this.els.skipBtn.disabled = false;
             this.els.answerInput.disabled = false;
             this.setEraDisabled(false);
-            this.els.continueBtn.disabled = state.phase !== 'paused' || !state.continueAllowed;
+            this.updateSubmitState();
         }
     }
 
     async skipQuestion() {
         const state = this.state;
-        if (!state || state.phase === 'revealed') {
+        if (!state || state.sending || state.finishing || state.phase === 'revealed' || state.phase === 'skipping') {
             return;
         }
-
-        const isLast = state.index === state.game.questionCount - 1;
+        if (!this.skipArmed) {
+            this.skipArmed = true;
+            this.els.skipBtn.textContent = '再点一次确认跳过';
+            this.els.skipBtn.classList.add('is-armed');
+            clearTimeout(this.skipTimer);
+            this.skipTimer = setTimeout(() => this.resetSkip(), 3000);
+            return;
+        }
+        this.resetSkip();
+        const phaseBefore = state.phase;
         this.timer.stop();
         this.audio.pause();
+        state.sending = true;
         this.els.playBtn.disabled = true;
+        this.els.playBtn.classList.remove('is-playing');
         this.els.submitBtn.disabled = true;
-        this.els.continueBtn.disabled = true;
         this.els.skipBtn.disabled = true;
         this.els.answerInput.disabled = true;
         this.setEraDisabled(true);
 
         try {
             const result = await api.skip(state.game.gameId, state.index);
-            state.results.push(result);
-            if (isLast) {
-                await this.finish();
-            } else {
-                this.showReveal(result, true);
+            if (this.state !== state) {
+                return;
             }
+            state.results.push(result);
+            state.sending = false;
+            this.showReveal(result, true);
         } catch (error) {
+            if (this.state !== state) {
+                return;
+            }
             toast(error.message);
+            state.sending = false;
+            state.phase = phaseBefore;
             this.els.skipBtn.disabled = false;
+            this.els.answerInput.disabled = false;
+            this.els.playBtn.disabled = false;
+            this.setEraDisabled(phaseBefore === 'idle');
+
+            if (phaseBefore === 'playing') {
+                this.els.playBtn.classList.add('is-playing');
+                this.els.playBtn.setAttribute('aria-label', '暂停');
+                this.els.playHint.textContent = '播放中';
+                this.timer.start();
+                try {
+                    await this.audio.play();
+                } catch (e) {
+                    /* 音频恢复失败时仍允许用户再点播放或跳过 */
+                }
+            } else if (phaseBefore === 'paused') {
+                this.els.playHint.textContent = '已暂停';
+            } else if (phaseBefore === 'limited') {
+                this.els.playBtn.disabled = true;
+                this.els.playHint.textContent = `已播满 ${state.game.limitSeconds} 秒`;
+            } else if (phaseBefore === 'ended') {
+                this.els.playBtn.disabled = true;
+                this.els.playHint.textContent = '播放结束';
+            } else {
+                this.els.playBtn.classList.remove('is-playing');
+                this.els.playBtn.setAttribute('aria-label', '播放');
+                this.els.playHint.textContent = '点击播放';
+            }
+            this.updateSubmitState();
         }
     }
 
@@ -458,14 +499,22 @@ export class GameScreen {
         if (!state) {
             return;
         }
+        this.resetSkip();
         state.phase = 'revealed';
+        state.sending = false;
         const isLast = state.index === state.game.questionCount - 1;
         const kind = state.game.answerKind;
 
+        this.els.playBtn.disabled = true;
+        this.els.playBtn.classList.remove('is-playing');
+        this.els.playBtn.setAttribute('aria-label', '播放');
+        if (this.els.playHint.textContent === '播放中') {
+            this.els.playHint.textContent = '已暂停';
+        }
         this.els.answerForm.hidden = true;
         this.els.revealPanel.hidden = false;
         this.els.revealVerdict.textContent = skipped ? '已跳过' : (result.correct ? '答对了' : '答错了');
-        this.els.revealVerdict.className = `reveal-verdict ${result.correct ? 'ok' : 'bad'}`;
+        this.els.revealVerdict.className = `reveal-verdict ${skipped ? 'is-muted' : (result.correct ? 'is-ok' : 'is-bad')}`;
 
         this.els.revealLabel.textContent = kind === 'artist' ? '正确歌手' : (kind === 'era' ? '正确年代' : '正确答案');
         this.els.revealTitle.textContent = result.correctAnswer || '（未知）';
@@ -480,29 +529,14 @@ export class GameScreen {
         if (skipped) {
             this.els.revealScore.textContent = '本题 0 分';
         } else {
-            let text = `本题 ${result.score} 分 · 用时 ${formatSeconds(result.elapsedMs)}`;
-            if (result.usedContinue) {
-                text += ` · 继续听 ${result.continueCount} 次`;
-                if (result.deduction > 0) {
-                    text += `（−${result.deduction} 分）`;
-                }
-            }
-            this.els.revealScore.textContent = text;
+            this.els.revealScore.textContent =
+                `本题 ${formatScore(result.score)} 分 · 用时 ${formatSeconds(result.elapsedMs)}`;
         }
 
         this.els.nextBtn.hidden = false;
         this.els.nextBtn.textContent = isLast ? '查看结果' : '下一题';
 
         playSfx(skipped ? 'skip' : (result.correct ? 'correct' : 'wrong'));
-
-        clearTimeout(this.autoTimer);
-        this.autoTimer = setTimeout(() => {
-            if (isLast) {
-                this.finish();
-            } else {
-                this.nextQuestion();
-            }
-        }, isLast ? LAST_QUESTION_REVEAL_MS : AUTO_NEXT_MS);
     }
 
     nextQuestion() {
@@ -510,7 +544,6 @@ export class GameScreen {
         if (!state) {
             return;
         }
-        clearTimeout(this.autoTimer);
         if (state.index + 1 >= state.game.questionCount) {
             this.finish();
             return;
@@ -524,23 +557,24 @@ export class GameScreen {
             return;
         }
         state.finishing = true;
-        clearTimeout(this.autoTimer);
         try {
             const result = await api.finish(state.game.gameId);
             this.onFinished(result);
             this.abort();
         } catch (error) {
-            state.finishing = false;
-            toast(error.message);
+            if (this.state === state) {
+                state.finishing = false;
+                toast(error.message);
+            }
         }
     }
 
     abort() {
-        clearTimeout(this.autoTimer);
         clearTimeout(this.quitTimer);
         this.quitArmed = false;
         this.els.quitBtn.textContent = '退出本局';
         this.els.quitBtn.classList.remove('is-armed');
+        this.resetSkip();
         this.timer.stop();
         this.audio.reset();
         this.state = null;
@@ -567,5 +601,12 @@ export class GameScreen {
         this.quitArmed = false;
         this.els.quitBtn.textContent = '退出本局';
         this.els.quitBtn.classList.remove('is-armed');
+    }
+
+    resetSkip() {
+        clearTimeout(this.skipTimer);
+        this.skipArmed = false;
+        this.els.skipBtn.textContent = '跳过';
+        this.els.skipBtn.classList.remove('is-armed');
     }
 }
