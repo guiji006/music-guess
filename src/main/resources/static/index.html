@@ -67,6 +67,15 @@
                         <span class="gameplay-desc">暂停后选年代</span>
                         </span>
                     </button>
+                    <button class="gameplay-card" data-gameplay="guess-lyric" type="button" aria-pressed="false">
+                        <span class="gameplay-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10c2-2 4-2 6 0s4 2 6 0M4 15c2-2 4-2 6 0s4 2 6 0"/><path d="M4 5c2-2 4-2 6 0s4 2 6 0"/></svg>
+                        </span>
+                        <span class="gameplay-copy">
+                            <span class="gameplay-name">接歌词</span>
+                        <span class="gameplay-desc">开头或副歌接一句</span>
+                        </span>
+                    </button>
                 </div>
             </fieldset>
 
@@ -137,14 +146,19 @@
                 <p id="playHint" class="play-hint">点击播放</p>
             </div>
 
+            <div id="lyricHint" class="lyric-hint" hidden>
+                <p class="lyric-hint-label">已唱的两句，请接下一句</p>
+                <p id="lyricHintText" class="lyric-hint-text"></p>
+            </div>
+
             <form id="answerForm" class="answer" autocomplete="off">
                 <label id="answerLabel" for="answerInput" class="field-label">歌名</label>
                 <input id="answerInput" class="text-input" type="text" maxlength="200"
                        placeholder="输入歌名" enterkeyhint="done" autocomplete="off">
                 <div id="eraChoices" class="era-choices" role="group" aria-label="选择年代" hidden></div>
                 <div class="answer-actions">
-                    <button id="submitBtn" class="btn btn-secondary" type="submit" disabled>提交</button>
                     <button id="skipBtn" class="btn btn-secondary" type="button">跳过</button>
+                    <button id="submitBtn" class="btn btn-secondary btn-submit" type="submit" disabled>提交</button>
                 </div>
             </form>
 
@@ -229,13 +243,14 @@
                     <div class="rules-row"><dt>猜歌名</dt><dd>播放歌曲，暂停后输入歌名，只判定歌名。</dd></div>
                     <div class="rules-row"><dt>猜歌手</dt><dd>播放歌曲，暂停后输入歌手名；多位歌手中答对一位即可。</dd></div>
                     <div class="rules-row"><dt>猜年代</dt><dd>播放歌曲，暂停后选择一个年代，再点「提交」。</dd></div>
+                    <div class="rules-row"><dt>接歌词</dt><dd>每首歌有三种唱法：前奏结束后唱开头两句，或从两段副歌起点之一唱两句；每次抽到随机选一种，听完两句后输入下一句歌词。同一首歌再次抽到会换一种。</dd></div>
                 </dl>
             </section>
             <section class="rules-section">
                 <h3>难度</h3>
                 <ul class="rules-text">
-                    <li><strong>普通</strong>：不限播放时长。可反复播放、暂停，暂停时计时冻结，继续播放则累计。</li>
-                    <li><strong>困难</strong>：三种玩法都只播前 10 秒；到点自动暂停、停止播放并锁定，不能再继续播放。</li>
+                    <li><strong>普通</strong>：不限播放时长。可反复播放、暂停，暂停时计时冻结，继续播放则累计。接歌词从前奏后的第一句或副歌开始，唱完两句后自动暂停锁定。</li>
+                    <li><strong>困难</strong>：猜歌名、猜歌手、猜年代只播前 10 秒；到点自动暂停、停止播放并锁定，不能再继续播放。接歌词同样播完两句即锁定。</li>
                 </ul>
             </section>
             <section class="rules-section">

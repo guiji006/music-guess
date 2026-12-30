@@ -11,7 +11,8 @@ public record Song(
         String artist,
         String eraCode,
         String eraLabel,
-        String audioUrl
+        String audioUrl,
+        boolean hasLyrics
 ) {
     public boolean hasEra() {
         return eraCode != null;

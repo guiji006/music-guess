@@ -7,7 +7,8 @@ import { $, showScreen, formatSeconds, formatScore, toast } from './ui.js';
 const GAMEPLAY_LABELS = {
     'guess-name': '猜歌名',
     'guess-singer': '猜歌手',
-    'guess-era': '猜年代'
+    'guess-era': '猜年代',
+    'guess-lyric': '接歌词'
 };
 
 const DIFFICULTY_LABELS = {
@@ -48,6 +49,8 @@ export class GameScreen {
             answerLabel: $('#answerLabel'),
             answerInput: $('#answerInput'),
             eraChoices: $('#eraChoices'),
+            lyricHint: $('#lyricHint'),
+            lyricHintText: $('#lyricHintText'),
             submitBtn: $('#submitBtn'),
             skipBtn: $('#skipBtn'),
             revealPanel: $('#revealPanel'),
@@ -138,6 +141,9 @@ export class GameScreen {
             this.els.answerInput.placeholder = '输入歌手名';
         } else if (kind === 'era') {
             this.els.answerLabel.textContent = '年代';
+        } else if (kind === 'lyric') {
+            this.els.answerLabel.textContent = '下一句歌词';
+            this.els.answerInput.placeholder = '输入下一句歌词';
         } else {
             this.els.answerLabel.textContent = '歌名';
             this.els.answerInput.placeholder = '输入歌名';
@@ -172,17 +178,28 @@ export class GameScreen {
         this.timer.reset();
         this.audio.reset();
         const question = state.game.questions[index];
-        this.audio.load(question.audioUrl);
-        this.audio.setLimit(state.game.limitSeconds);
+        const isLyric = state.game.answerKind === 'lyric';
+        this.audio.load(question.audioUrl, isLyric ? (question.playStartSeconds || 0) : 0);
+        const limit = isLyric && question.pauseAtSeconds > 0 ? question.pauseAtSeconds : state.game.limitSeconds;
+        this.audio.setLimit(limit);
+
+        this.els.lyricHint.hidden = !isLyric;
+        if (isLyric) {
+            this.els.lyricHintText.textContent = (question.hintLines || []).map(line => `「${line}」`).join(' ');
+        }
 
         this.els.questionIndex.textContent = `第 ${index + 1} / ${state.game.questionCount} 题`;
         this.els.playBtn.disabled = false;
         this.els.playBtn.classList.remove('is-playing');
         this.els.playBtn.setAttribute('aria-label', '播放');
-        this.els.playHint.textContent = '点击播放';
+        this.els.playHint.textContent = isLyric ? '点击播放，从开头或副歌开始' : '点击播放';
         this.els.timerText.textContent = '0.0s';
         this.els.audioTime.textContent = '0.0s';
-        this.els.audioLimit.textContent = state.game.limitSeconds > 0 ? `/ ${state.game.limitSeconds}s` : '';
+        if (isLyric && limit > 0) {
+            this.els.audioLimit.textContent = `/ ${Math.max(0, limit - (question.playStartSeconds || 0)).toFixed(1)}s`;
+        } else {
+            this.els.audioLimit.textContent = limit > 0 ? `/ ${limit}s` : '';
+        }
         this.els.progressFill.style.width = '0%';
         this.els.audioProgress.setAttribute('aria-valuenow', '0');
 
@@ -228,14 +245,28 @@ export class GameScreen {
 
     /**
      * 沿用原来的音频进度逻辑：困难用 10 秒上限，普通用音频总时长。
+     * 接歌词的进度按唱段内部计算：从唱段起点显示 0，播到停点即唱段全长。
      * 进度条只调整位置和大小；这里同时把已播时间、总时长回显在进度条下方。
      */
     renderAudioTime(current, duration) {
-        const position = Number.isFinite(current) ? Math.max(0, current) : 0;
-        const span = this.audio.limit > 0 ? this.audio.limit : (duration > 0 && Number.isFinite(duration) ? duration : 0);
+        const state = this.state;
+        const question = state && state.game && state.game.answerKind === 'lyric'
+            ? state.game.questions[state.index] : null;
+        const isLyric = Boolean(question);
+        const raw = Number.isFinite(current) ? Math.max(0, current) : 0;
+        let position = raw;
+        let span = this.audio.limit > 0 ? this.audio.limit : (duration > 0 && Number.isFinite(duration) ? duration : 0);
+        if (isLyric) {
+            const clipStart = question.playStartSeconds || 0;
+            const clipEnd = question.pauseAtSeconds || state.game.limitSeconds || duration || 0;
+            span = Math.max(0, clipEnd - clipStart);
+            position = Math.min(span, Math.max(0, raw - clipStart));
+        }
         const percent = span > 0 ? Math.min(100, Math.max(0, (position / span) * 100)) : 0;
         this.els.audioTime.textContent = `${position.toFixed(1)}s`;
-        if (this.audio.limit > 0) {
+        if (isLyric) {
+            this.els.audioLimit.textContent = span > 0 ? `/ ${span.toFixed(1)}s` : '';
+        } else if (this.audio.limit > 0) {
             this.els.audioLimit.textContent = `/ ${this.audio.limit}s`;
         } else {
             this.els.audioLimit.textContent = duration > 0 && Number.isFinite(duration)
@@ -316,7 +347,9 @@ export class GameScreen {
         this.els.playBtn.disabled = true;
         this.els.playBtn.classList.remove('is-playing');
         this.els.playBtn.setAttribute('aria-label', '播放');
-        this.els.playHint.textContent = `已播满 ${state.game.limitSeconds} 秒`;
+        this.els.playHint.textContent = state.game.answerKind === 'lyric'
+            ? '已唱完两句，请接下一句'
+            : `已播满 ${state.game.limitSeconds} 秒`;
         this.updateSubmitState();
         if (state.game.answerKind !== 'era') {
             this.els.answerInput.focus({ preventScroll: true });
@@ -381,7 +414,8 @@ export class GameScreen {
         } else {
             answer = this.els.answerInput.value.trim();
             if (!answer) {
-                toast(state.game.answerKind === 'artist' ? '先输入歌手名再提交' : '先输入歌名再提交');
+                toast(state.game.answerKind === 'artist' ? '先输入歌手名再提交'
+                    : (state.game.answerKind === 'lyric' ? '先输入下一句歌词再提交' : '先输入歌名再提交'));
                 this.els.answerInput.focus({ preventScroll: true });
                 return;
             }
@@ -481,7 +515,9 @@ export class GameScreen {
                 this.els.playHint.textContent = '已暂停';
             } else if (phaseBefore === 'limited') {
                 this.els.playBtn.disabled = true;
-                this.els.playHint.textContent = `已播满 ${state.game.limitSeconds} 秒`;
+                this.els.playHint.textContent = state.game.answerKind === 'lyric'
+                    ? '已唱完两句，请接下一句'
+                    : `已播满 ${state.game.limitSeconds} 秒`;
             } else if (phaseBefore === 'ended') {
                 this.els.playBtn.disabled = true;
                 this.els.playHint.textContent = '播放结束';
@@ -516,11 +552,12 @@ export class GameScreen {
         this.els.revealVerdict.textContent = skipped ? '已跳过' : (result.correct ? '答对了' : '答错了');
         this.els.revealVerdict.className = `reveal-verdict ${skipped ? 'is-muted' : (result.correct ? 'is-ok' : 'is-bad')}`;
 
-        this.els.revealLabel.textContent = kind === 'artist' ? '正确歌手' : (kind === 'era' ? '正确年代' : '正确答案');
+        this.els.revealLabel.textContent = kind === 'artist' ? '正确歌手'
+            : (kind === 'era' ? '正确年代' : (kind === 'lyric' ? '下一句歌词' : '正确答案'));
         this.els.revealTitle.textContent = result.correctAnswer || '（未知）';
         if (kind === 'artist') {
             this.els.revealArtist.textContent = result.title ? `《${result.title}》` : '';
-        } else if (kind === 'era') {
+        } else if (kind === 'era' || kind === 'lyric') {
             this.els.revealArtist.textContent = `《${result.title}》${result.artist ? ' · ' + result.artist : ''}`;
         } else {
             this.els.revealArtist.textContent = result.artist ? `— ${result.artist}` : '';

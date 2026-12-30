@@ -3,13 +3,14 @@ package com.guesssong.game;
 import com.guesssong.catalog.Song;
 
 /**
- * 三个并列玩法。玩法只决定作答方式和可选题库，不包含难度。
+ * 四个并列玩法。玩法只决定作答方式和可选题库，不包含难度。
  */
 public enum Gameplay {
 
     GUESS_NAME("guess-name", AnswerKind.TITLE),
     GUESS_SINGER("guess-singer", AnswerKind.ARTIST),
-    GUESS_ERA("guess-era", AnswerKind.ERA);
+    GUESS_ERA("guess-era", AnswerKind.ERA),
+    GUESS_LYRIC("guess-lyric", AnswerKind.LYRIC);
 
     private final String code;
     private final AnswerKind answerKind;
@@ -32,6 +33,7 @@ public enum Gameplay {
         return switch (this) {
             case GUESS_SINGER -> song.artist() != null && !song.artist().isBlank();
             case GUESS_ERA -> song.eraCode() != null;
+            case GUESS_LYRIC -> song.hasLyrics();
             case GUESS_NAME -> true;
         };
     }

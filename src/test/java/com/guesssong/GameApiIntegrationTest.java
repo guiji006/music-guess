@@ -6,6 +6,8 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -51,6 +53,18 @@ class GameApiIntegrationTest {
             for (int i = 1; i <= 6; i++) {
                 Files.writeString(board.resolve("测试歌" + i + " - 测试歌手 - 2010.mp3"), "fake-audio-" + i);
             }
+            // 前四首歌带歌词（第二、三句重复出现 -> 副歌候选）
+            for (int i = 1; i <= 4; i++) {
+                Files.writeString(board.resolve("测试歌" + i + " - 测试歌手 - 2010.lrc"),
+                        "[00:05.00]第一句歌词" + i + "\n"
+                                + "[00:07.00]第二句歌词" + i + "\n"
+                                + "[00:09.00]第三句歌词" + i + "\n"
+                                + "[00:11.00]第四句歌词" + i + "\n"
+                                + "[01:05.00]第一句歌词" + i + "\n"
+                                + "[01:07.00]第二句歌词" + i + "\n"
+                                + "[01:09.00]第三句歌词" + i + "\n"
+                                + "[01:11.00]第四句歌词" + i + "\n");
+            }
             Path small = Files.createDirectories(musicDir.resolve("少歌板块"));
             Files.writeString(small.resolve("唯一 - 歌手.mp3"), "x");
             Files.writeString(small.resolve("第二首 - 歌手.mp3"), "x");
@@ -71,7 +85,9 @@ class GameApiIntegrationTest {
                 .andExpect(jsonPath("$[?(@.name=='测试板块')].count").value(6))
                 .andExpect(jsonPath("$[?(@.name=='测试板块')].singerCount").value(6))
                 .andExpect(jsonPath("$[?(@.name=='测试板块')].eraCount").value(6))
+                .andExpect(jsonPath("$[?(@.name=='测试板块')].lyricCount").value(4))
                 .andExpect(jsonPath("$[?(@.name=='少歌板块')].eraCount").value(0))
+                .andExpect(jsonPath("$[?(@.name=='少歌板块')].lyricCount").value(0))
                 .andExpect(jsonPath("$[0].songs").doesNotExist());
     }
 
@@ -230,12 +246,13 @@ class GameApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("困难难度对三个玩法都固定单题满分，不看用时")
+    @DisplayName("困难难度对四个玩法都固定单题满分，不看用时")
     void shouldUseFixedScoreForAllHardGameplays() throws Exception {
-        for (String gameplay : new String[]{"guess-name", "guess-singer", "guess-era"}) {
+        for (String gameplay : new String[]{"guess-name", "guess-singer", "guess-era", "guess-lyric"}) {
+            int count = "guess-lyric".equals(gameplay) ? 4 : 5;
             JsonNode start = readJson(mockMvc.perform(post("/api/games")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"boardId\":\"测试板块\",\"count\":5,\"gameplay\":\"" + gameplay
+                            .content("{\"boardId\":\"测试板块\",\"count\":" + count + ",\"gameplay\":\"" + gameplay
                                     + "\",\"difficulty\":\"hard\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.limitSeconds").value(10))
@@ -245,6 +262,7 @@ class GameApiIntegrationTest {
             String answer = switch (gameplay) {
                 case "guess-singer" -> "测试歌手";
                 case "guess-era" -> "10s";
+                case "guess-lyric" -> lyricTargetOf(start.get("questions").get(0));
                 default -> title;
             };
             mockMvc.perform(post("/api/games/{gameId}/answer", gameId)
@@ -252,8 +270,8 @@ class GameApiIntegrationTest {
                             .content("{\"index\":0,\"answer\":\"" + answer + "\",\"elapsedMs\":4900}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.correct").value(true))
-                    .andExpect(jsonPath("$.score").value(20));
-            for (int index = 1; index < 5; index++) {
+                    .andExpect(jsonPath("$.score").value(100.0 / count));
+            for (int index = 1; index < count; index++) {
                 mockMvc.perform(post("/api/games/{gameId}/skip", gameId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"index\":" + index + "}"))
@@ -263,7 +281,7 @@ class GameApiIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.gameplay").value(gameplay))
                     .andExpect(jsonPath("$.difficulty").value("hard"))
-                    .andExpect(jsonPath("$.total").value(20))
+                    .andExpect(jsonPath("$.total").value(100.0 / count))
                     .andExpect(jsonPath("$.best.gameplay").value(gameplay))
                     .andExpect(jsonPath("$.best.difficulty").value("hard"));
         }
@@ -342,6 +360,95 @@ class GameApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("接歌词玩法：返回提示两句和播放区间，答第三句正确，跳过其余可结算")
+    void shouldPlayLyricGame() throws Exception {
+        JsonNode start = readJson(mockMvc.perform(post("/api/games")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"boardId\":\"测试板块\",\"count\":4,\"gameplay\":\"guess-lyric\",\"difficulty\":\"normal\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answerKind").value("lyric"))
+                .andExpect(jsonPath("$.questionCount").value(4))
+                .andReturn());
+
+        JsonNode questions = start.get("questions");
+        for (int i = 0; i < questions.size(); i++) {
+            JsonNode q = questions.get(i);
+            // 四首带歌词的歌都能出题：两句提示 + 播放区间
+            assertThat(q.get("hintLines")).isNotNull();
+            assertThat(q.get("hintLines").size()).isEqualTo(2);
+            assertThat(q.get("playStartSeconds").asDouble()).isPositive();
+            assertThat(q.get("pauseAtSeconds").asDouble())
+                    .isGreaterThan(q.get("playStartSeconds").asDouble());
+        }
+
+        String gameId = start.get("gameId").asText();
+        // 第一题：作答提示句的下一句（带标点也能判对），得分 = 100/4 = 25（普通难度满时间分 100）
+        String target = lyricTargetOf(questions.get(0));
+        mockMvc.perform(post("/api/games/{gameId}/answer", gameId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"index\":0,\"answer\":\"" + target + "。\",\"elapsedMs\":500}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.correct").value(true))
+                .andExpect(jsonPath("$.score").value(25))
+                .andExpect(jsonPath("$.correctAnswer").value(target))
+                .andExpect(jsonPath("$.answerKind").value("lyric"));
+        // 答错的一题
+        mockMvc.perform(post("/api/games/{gameId}/answer", gameId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"index\":1,\"answer\":\"随便接一句\",\"elapsedMs\":1000}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.correct").value(false));
+        for (int index = 2; index < 4; index++) {
+            skip(gameId, index);
+        }
+        mockMvc.perform(post("/api/games/{gameId}/finish", gameId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gameplay").value("guess-lyric"))
+                .andExpect(jsonPath("$.difficulty").value("normal"))
+                .andExpect(jsonPath("$.answerKind").value("lyric"))
+                .andExpect(jsonPath("$.total").value(25))
+                .andExpect(jsonPath("$.correctCount").value(1))
+                .andExpect(jsonPath("$.skippedCount").value(2))
+                .andExpect(jsonPath("$.items[0].correct").value(true))
+                .andExpect(jsonPath("$.items[0].score").value(25));
+    }
+
+    @Test
+    @DisplayName("同一首歌有三种出题唱段（开头型 + 两种副歌），每次抽到都从三种里随机选一种")
+    void shouldRandomlyPickAmongThreeLyricVariants() throws Exception {
+        // 测试歌词是「第一句…第四句」重复两遍，出题候选为：
+        // ①开头型 / 最早副歌窗口：提示第一、二句 -> 答第三句（05s→09s）
+        // ②第二个副歌窗口：提示第二、三句 -> 答第四句（07s→11s）
+        // ③该窗口在第二遍靠后的位置补足：提示第二、三句 -> 答第四句（67s→71s）
+        Set<String> observed = new HashSet<>();
+        for (int round = 0; round < 40; round++) {
+            JsonNode start = start("测试板块", 4, "guess-lyric", "normal");
+            for (JsonNode question : start.get("questions")) {
+                String first = question.get("hintLines").get(0).asText();
+                String second = question.get("hintLines").get(1).asText();
+                double from = question.get("playStartSeconds").asDouble();
+                double to = question.get("pauseAtSeconds").asDouble();
+                if (first.endsWith("1")) {
+                    observed.add(from + ":" + first + "/" + second + "->" + to);
+                }
+            }
+        }
+        assertThat(observed).containsExactlyInAnyOrder(
+                "5.0:第一句歌词1/第二句歌词1->9.0",
+                "7.0:第二句歌词1/第三句歌词1->11.0",
+                "67.0:第二句歌词1/第三句歌词1->71.0");
+    }
+
+    @Test
+    @DisplayName("没有歌词的板块不能开接歌词玩法")
+    void shouldRejectLyricGameWithoutLyrics() throws Exception {
+        mockMvc.perform(post("/api/games").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"boardId\":\"少歌板块\",\"count\":1,\"gameplay\":\"guess-lyric\",\"difficulty\":\"normal\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").isNotEmpty());
+    }
+
+    @Test
     @DisplayName("题数超过板块可用歌曲数会被拒绝；不存在板块 404；过期 gameId 404")
     void shouldRejectInvalidStartsAndUnknownSession() throws Exception {
         mockMvc.perform(post("/api/games").contentType(MediaType.APPLICATION_JSON)
@@ -400,5 +507,17 @@ class GameApiIntegrationTest {
         int dot = fileName.lastIndexOf('.');
         String base = dot > 0 ? fileName.substring(0, dot) : fileName;
         return base.split(" - ")[0];
+    }
+
+    /** 测试歌词里提示的第二句之后紧跟着的就是答案（第一句→第二句→第三句→第四句）。 */
+    private String lyricTargetOf(JsonNode question) {
+        String hint = question.get("hintLines").get(1).asText();
+        String[] lines = {"第一句歌词", "第二句歌词", "第三句歌词", "第四句歌词"};
+        for (int i = 0; i < lines.length - 1; i++) {
+            if (hint.startsWith(lines[i])) {
+                return lines[i + 1] + hint.substring(lines[i].length());
+            }
+        }
+        throw new IllegalArgumentException("测试歌词里没有这一句：" + hint);
     }
 }

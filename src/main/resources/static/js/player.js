@@ -91,6 +91,10 @@ export class GameAudio {
             if (typeof this.handlers.onTime === 'function') {
                 this.handlers.onTime(audio.currentTime || 0, audio.duration || 0);
             }
+            if (this.startAt > 0 && !this.seekStarted) {
+                this.seekStarted = true;
+                this.trySeekToStart();
+            }
         };
         audio.addEventListener('loadedmetadata', emitTime);
         audio.addEventListener('durationchange', emitTime);
@@ -108,11 +112,26 @@ export class GameAudio {
         });
     }
 
-    load(url) {
+    load(url, startAt = 0) {
         this.limit = 0;
         this.limitReached = false;
+        this.startAt = Number(startAt) > 0 ? Number(startAt) : 0;
+        this.seekStarted = false;
         this.audio.src = url;
         this.audio.load();
+        this.trySeekToStart();
+    }
+
+    /** 加载后尽早 seek 到唱段起点；元数据就绪时再试一次 */
+    trySeekToStart() {
+        if (this.startAt <= 0) {
+            return;
+        }
+        try {
+            this.audio.currentTime = this.startAt;
+        } catch (e) {
+            /* 未加载完成时不允许 seek，等后续事件再试 */
+        }
     }
 
     setLimit(seconds) {
@@ -121,6 +140,10 @@ export class GameAudio {
     }
 
     play() {
+        if (this.startAt > 0 && !this.seekStarted) {
+            this.seekStarted = true;
+            this.trySeekToStart();
+        }
         return this.audio.play();
     }
 
@@ -135,6 +158,8 @@ export class GameAudio {
     reset() {
         this.limit = 0;
         this.limitReached = false;
+        this.startAt = 0;
+        this.seekStarted = false;
         this.pause();
         this.audio.removeAttribute('src');
         try {

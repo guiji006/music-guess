@@ -61,6 +61,7 @@ public class ApiController {
                     .filter(song -> song.artist() != null && !song.artist().isBlank())
                     .count();
             int eraCount = (int) board.songs().stream().filter(Song::hasEra).count();
+            int lyricCount = (int) board.songs().stream().filter(Song::hasLyrics).count();
 
             Map<String, HighScore> bestByMode = new LinkedHashMap<>();
             for (GameMode mode : GameMode.all()) {
@@ -68,7 +69,7 @@ public class ApiController {
                         .ifPresent(best -> bestByMode.put(mode.code(), best));
             }
             views.add(new BoardView(board.id(), board.name(), board.songs().size(),
-                    singerCount, eraCount, bestByMode));
+                    singerCount, eraCount, lyricCount, bestByMode));
         }
         return views;
     }
@@ -80,7 +81,9 @@ public class ApiController {
 
         List<QuestionView> questions = new ArrayList<>();
         for (int i = 0; i < session.questions().size(); i++) {
-            questions.add(new QuestionView(i, session.questions().get(i).song().audioUrl()));
+            Question question = session.questions().get(i);
+            questions.add(new QuestionView(i, question.song().audioUrl(), question.hintLines(),
+                    question.playStartMs() / 1000.0, question.pauseAtMs() / 1000.0));
         }
         List<String> choices = mode.answerKind() == AnswerKind.ERA
                 ? EraBucket.codes()
@@ -98,7 +101,7 @@ public class ApiController {
         Song song = question.song();
         return new AnswerResponse(request.index(), question.correct(), question.score(),
                 question.elapsedMs(), song.title(), song.artist(), song.eraCode(), song.eraLabel(),
-                correctAnswer(session.mode(), song), session.mode().answerKind().code());
+                correctAnswer(session.mode(), question), session.mode().answerKind().code());
     }
 
     @PostMapping("/games/{gameId}/skip")
@@ -108,7 +111,7 @@ public class ApiController {
         Song song = question.song();
         return new SkipResponse(request.index(), true, BigDecimal.ZERO, question.elapsedMs(),
                 song.title(), song.artist(), song.eraCode(), song.eraLabel(),
-                correctAnswer(session.mode(), song), session.mode().answerKind().code());
+                correctAnswer(session.mode(), question), session.mode().answerKind().code());
     }
 
     @PostMapping("/games/{gameId}/finish")
@@ -122,7 +125,7 @@ public class ApiController {
             Song song = question.song();
             items.add(new ResultItemView(i, song.title(), song.artist(), song.eraCode(), song.eraLabel(),
                     question.correct(), question.skipped(), question.elapsedMs(), question.score(),
-                    correctAnswer(session.mode(), song), session.mode().answerKind().code()));
+                    correctAnswer(session.mode(), question), session.mode().answerKind().code()));
         }
         return new FinishResponse(session.board().id(), session.board().name(),
                 session.mode().gameplay().code(), session.mode().difficulty().code(),
@@ -146,11 +149,14 @@ public class ApiController {
         return GameMode.fromLegacyCode(request.mode());
     }
 
-    private String correctAnswer(GameMode mode, Song song) {
+    private String correctAnswer(GameMode mode, Question question) {
         return switch (mode.answerKind()) {
-            case TITLE -> song.title();
-            case ARTIST -> song.artist();
-            case ERA -> song.eraLabel() == null ? song.eraCode() : song.eraLabel() + "（" + song.eraCode() + "）";
+            case TITLE -> question.song().title();
+            case ARTIST -> question.song().artist();
+            case ERA -> question.song().eraLabel() == null
+                    ? question.song().eraCode()
+                    : question.song().eraLabel() + "（" + question.song().eraCode() + "）";
+            case LYRIC -> question.lyricTarget();
         };
     }
 }

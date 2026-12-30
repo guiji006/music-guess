@@ -49,7 +49,7 @@ public class TitleMatcher {
         return builder.toString().toLowerCase(Locale.ROOT);
     }
 
-    private String toSimple(String text) {
+    public String toSimple(String text) {
         if (!openccAvailable) {
             return text;
         }

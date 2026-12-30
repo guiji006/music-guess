@@ -4,6 +4,8 @@ target/
 .idea/
 *.iml
 .vscode/
+__pycache__/
+*.pyc
 
 # 本地工具链（Maven 分发包），不提交到 Git；新克隆用 mvnw 即可
 tools/

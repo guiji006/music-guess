@@ -6,7 +6,8 @@ import { showScreen, escapeHtml, formatSeconds, formatScore, toast } from './ui.
 const GAMEPLAY_LABELS = {
     'guess-name': '猜歌名',
     'guess-singer': '猜歌手',
-    'guess-era': '猜年代'
+    'guess-era': '猜年代',
+    'guess-lyric': '接歌词'
 };
 
 const DIFFICULTY_LABELS = {
@@ -190,6 +191,9 @@ function supportsGameplay(board, gameplay) {
     if (gameplay === 'guess-era') {
         return board.eraCount > 0;
     }
+    if (gameplay === 'guess-lyric') {
+        return board.lyricCount > 0;
+    }
     return board.count > 0;
 }
 
@@ -358,6 +362,9 @@ function availableCount() {
     if (state.gameplay === 'guess-singer') {
         return state.board.singerCount;
     }
+    if (state.gameplay === 'guess-lyric') {
+        return state.board.lyricCount;
+    }
     return state.board.count;
 }
 
@@ -371,7 +378,7 @@ function refreshSheetMeta() {
         `${GAMEPLAY_LABELS[state.gameplay]} · ${DIFFICULTY_LABELS[state.difficulty]}`,
         `共 ${state.board.count} 首歌`
     ];
-    if (state.gameplay === 'guess-era' || state.gameplay === 'guess-singer') {
+    if (state.gameplay === 'guess-era' || state.gameplay === 'guess-singer' || state.gameplay === 'guess-lyric') {
         parts.push(`本玩法可用 ${available} 首`);
     }
     parts.push(best ? `最高 ${best.score} 分（${best.questionCount} 题）` : '还没有成绩');
@@ -505,7 +512,7 @@ function renderResult(data) {
         let secondary = item.artist || '未知歌手';
         if (item.answerKind === 'artist') {
             secondary = `《${item.title}》`;
-        } else if (item.answerKind === 'era') {
+        } else if (item.answerKind === 'era' || item.answerKind === 'lyric') {
             secondary = `《${item.title}》${item.artist ? ' · ' + item.artist : ''}`;
         }
         return `

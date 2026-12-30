@@ -13,6 +13,9 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import com.guesssong.catalog.Board;
 import com.guesssong.catalog.EraBucket;
+import com.guesssong.catalog.LyricLine;
+import com.guesssong.catalog.LyricVariants;
+import com.guesssong.catalog.LyricsClip;
 import com.guesssong.catalog.MusicLibrary;
 import com.guesssong.catalog.MusicScanner;
 import com.guesssong.catalog.Song;
@@ -46,17 +49,20 @@ public class GameService {
     private final HighScoreStore highScores;
     private final TitleMatcher titleMatcher;
     private final ArtistMatcher artistMatcher;
+    private final LyricMatcher lyricMatcher;
     private final AppProperties properties;
 
     public GameService(MusicScanner scanner,
                        HighScoreStore highScores,
                        TitleMatcher titleMatcher,
                        ArtistMatcher artistMatcher,
+                       LyricMatcher lyricMatcher,
                        AppProperties properties) {
         this.scanner = scanner;
         this.highScores = highScores;
         this.titleMatcher = titleMatcher;
         this.artistMatcher = artistMatcher;
+        this.lyricMatcher = lyricMatcher;
         this.properties = properties;
     }
 
@@ -73,7 +79,9 @@ public class GameService {
         if (pool.isEmpty()) {
             throw new BadRequestException(mode.gameplay() == Gameplay.GUESS_ERA
                     ? "该板块没有带年代信息的歌曲"
-                    : "该板块没有可用于这个玩法的歌曲");
+                    : mode.gameplay() == Gameplay.GUESS_LYRIC
+                            ? "该板块没有带歌词的歌曲"
+                            : "该板块没有可用于这个玩法的歌曲");
         }
         if (count < 1) {
             throw new BadRequestException("题数至少为 1");
@@ -87,7 +95,9 @@ public class GameService {
 
         List<Song> shuffled = new ArrayList<>(pool);
         Collections.shuffle(shuffled, ThreadLocalRandom.current());
-        List<Question> questions = shuffled.subList(0, count).stream().map(Question::new).toList();
+        List<Question> questions = shuffled.subList(0, count).stream()
+                .map(song -> song.hasLyrics() ? lyricQuestion(song, library) : new Question(song))
+                .toList();
 
         int limitSeconds = mode.difficulty() == Difficulty.HARD ? properties.getPreviewSeconds() : 0;
         GameSession session = new GameSession(UUID.randomUUID().toString(), board, mode, limitSeconds, questions);
@@ -110,8 +120,7 @@ public class GameService {
                 throw new ConflictException("第 " + (index + 1) + " 题已经作答过了");
             }
 
-            Song song = question.song();
-            boolean correct = judge(session.mode(), song, answer);
+            boolean correct = judge(session.mode(), question, answer);
 
             long safeElapsed = Math.max(0L, Math.min(elapsedMs, MAX_ELAPSED_MS));
             int questionCount = session.questions().size();
@@ -131,18 +140,33 @@ public class GameService {
         return question;
     }
 
-    private boolean judge(GameMode mode, Song song, String answer) {
+    private boolean judge(GameMode mode, Question question, String answer) {
         return switch (mode.answerKind()) {
-            case TITLE -> titleMatcher.matches(answer, song.title());
-            case ARTIST -> artistMatcher.matches(answer, song.artist());
+            case TITLE -> titleMatcher.matches(answer, question.song().title());
+            case ARTIST -> artistMatcher.matches(answer, question.song().artist());
+            case LYRIC -> lyricMatcher.matches(answer, question.lyricTarget());
             case ERA -> {
                 String normalized = answer == null ? "" : answer.trim().toLowerCase();
                 if (EraBucket.fromCode(normalized).isEmpty()) {
                     throw new BadRequestException("年代选项不合法");
                 }
-                yield song.eraCode() != null && song.eraCode().equals(normalized);
+                yield question.song().eraCode() != null && question.song().eraCode().equals(normalized);
             }
         };
+    }
+
+    /**
+     * 歌词玩法：每首歌有三种出题唱段——前奏后开头的两句（答案为第三句）和两种副歌起唱段，
+     * 每次抽到这首歌都从这三种里等概率随机选一种，避免同一首歌反复出现时总是同一段、同一句话。
+     */
+    private Question lyricQuestion(Song song, MusicLibrary library) {
+        List<LyricLine> lines = library.lyrics(song.fileName()).orElse(List.of());
+        List<LyricsClip> clips = LyricVariants.build(lines);
+        if (clips.isEmpty()) {
+            return new Question(song);
+        }
+        LyricsClip clip = clips.get(ThreadLocalRandom.current().nextInt(clips.size()));
+        return new Question(song, clip);
     }
 
     public Question skip(String gameId, int index) {

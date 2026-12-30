@@ -23,6 +23,7 @@ public final class ApiDtos {
             int count,
             int singerCount,
             int eraCount,
+            int lyricCount,
             Map<String, HighScore> bestByMode) {
     }
 
@@ -38,7 +39,16 @@ public final class ApiDtos {
             String mode) {
     }
 
-    public record QuestionView(int index, String audioUrl) {
+    /**
+     * 歌词玩法额外带出题唱段：hintLines 是已唱出的提示句，
+     * playStartSeconds/pauseAtSeconds 是播放区间（秒），等于 0 表示普通玩法。
+     */
+    public record QuestionView(
+            int index,
+            String audioUrl,
+            List<String> hintLines,
+            double playStartSeconds,
+            double pauseAtSeconds) {
     }
 
     public record StartGameResponse(

@@ -1,13 +1,14 @@
 package com.guesssong.game;
 
 /**
- * 每道题考什么：歌名 / 歌手 / 年代。
+ * 每道题考什么：歌名 / 歌手 / 年代 / 歌词。
  */
 public enum AnswerKind {
 
     TITLE("title"),
     ARTIST("artist"),
-    ERA("era");
+    ERA("era"),
+    LYRIC("lyric");
 
     private final String code;
 

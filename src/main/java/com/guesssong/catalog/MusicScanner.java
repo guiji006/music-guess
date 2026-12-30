@@ -10,8 +10,10 @@ import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -33,6 +35,9 @@ public class MusicScanner {
     /** 支持的音频扩展名（小写） */
     private static final Set<String> AUDIO_EXTENSIONS = Set.of("mp3", "wav", "m4a", "ogg");
 
+    /** 歌词文件扩展名（小写） */
+    private static final String LRC_EXTENSION = "lrc";
+
     /** 文件名里的分隔符：「空格 + 减号 + 空格」 */
     private static final String SEPARATOR = " - ";
 
@@ -51,6 +56,7 @@ public class MusicScanner {
             log.warn("无法创建题库目录 {}：{}", root, e.getMessage());
         }
 
+        Map<String, List<LyricLine>> lyricsByFile = new LinkedHashMap<>();
         List<Board> boards = new ArrayList<>();
         if (Files.isDirectory(root)) {
             try (DirectoryStream<Path> entries = Files.newDirectoryStream(root)) {
@@ -62,7 +68,7 @@ public class MusicScanner {
                     if (name.startsWith(".")) {
                         continue;
                     }
-                    List<Song> songs = scanSongs(entry, name);
+                    List<Song> songs = scanSongs(entry, name, lyricsByFile);
                     if (!songs.isEmpty()) {
                         boards.add(new Board(name, name, songs));
                     } else {
@@ -78,8 +84,9 @@ public class MusicScanner {
         collator.setStrength(Collator.PRIMARY);
         boards.sort(Comparator.comparing(Board::name, collator));
 
-        MusicLibrary library = new MusicLibrary(boards);
-        String summary = library.boards().size() + " 个板块 / " + library.totalSongs() + " 首歌";
+        MusicLibrary library = new MusicLibrary(boards, lyricsByFile);
+        String summary = library.boards().size() + " 个板块 / " + library.totalSongs() + " 首歌"
+                + " / 带歌词 " + library.totalLyricSongs() + " 首";
         String message = "题库扫描完成：" + summary + "（" + root + "）";
         if (!summary.equals(lastSummary)) {
             lastSummary = summary;
@@ -90,7 +97,7 @@ public class MusicScanner {
         return library;
     }
 
-    private List<Song> scanSongs(Path boardDir, String boardName) {
+    private List<Song> scanSongs(Path boardDir, String boardName, Map<String, List<LyricLine>> lyricsByFile) {
         List<Song> songs = new ArrayList<>();
         try (DirectoryStream<Path> files = Files.newDirectoryStream(boardDir)) {
             for (Path file : files) {
@@ -114,8 +121,9 @@ public class MusicScanner {
                 if (parsed == null) {
                     continue;
                 }
+                boolean hasLyrics = loadLyrics(lyricsByFile, boardDir, base, fileName);
                 songs.add(new Song(boardName, boardName, fileName, parsed.title(), parsed.artist(),
-                        parsed.eraCode(), parsed.eraLabel(), audioUrl(boardName, fileName)));
+                        parsed.eraCode(), parsed.eraLabel(), audioUrl(boardName, fileName), hasLyrics));
             }
         } catch (IOException e) {
             log.warn("读取板块目录失败 {}：{}", boardDir, e.getMessage());
@@ -125,6 +133,26 @@ public class MusicScanner {
         collator.setStrength(Collator.PRIMARY);
         songs.sort(Comparator.comparing(Song::title, collator).thenComparing(Song::fileName));
         return songs;
+    }
+
+    /**
+     * 找同目录下与音频同名的 .lrc 歌词文件，解析出可用的出题唱段才算「带歌词」。
+     */
+    private boolean loadLyrics(Map<String, List<LyricLine>> lyricsByFile, Path boardDir, String base, String fileName) {
+        Path lrc = boardDir.resolve(base + "." + LRC_EXTENSION);
+        if (!Files.isRegularFile(lrc)) {
+            return false;
+        }
+        try {
+            List<LyricLine> lines = LrcParser.parse(Files.readString(lrc, StandardCharsets.UTF_8));
+            if (!ChorusFinder.locateAll(lines).isEmpty()) {
+                lyricsByFile.put(fileName, lines);
+                return true;
+            }
+        } catch (IOException e) {
+            log.warn("读取歌词文件失败 {}：{}", lrc, e.getMessage());
+        }
+        return false;
     }
 
     /**
