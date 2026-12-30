@@ -69,7 +69,7 @@ public class ApiController {
                         .ifPresent(best -> bestByMode.put(mode.code(), best));
             }
             views.add(new BoardView(board.id(), board.name(), board.songs().size(),
-                    singerCount, eraCount, lyricCount, bestByMode));
+                    singerCount, eraCount, lyricCount, board.namedAfterArtist(), bestByMode));
         }
         return views;
     }

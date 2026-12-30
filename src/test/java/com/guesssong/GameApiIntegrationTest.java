@@ -68,6 +68,9 @@ class GameApiIntegrationTest {
             Path small = Files.createDirectories(musicDir.resolve("少歌板块"));
             Files.writeString(small.resolve("唯一 - 歌手.mp3"), "x");
             Files.writeString(small.resolve("第二首 - 歌手.mp3"), "x");
+            // 以歌手命名的专题板块：板块名和歌曲的歌手字段相同
+            Path artistBoard = Files.createDirectories(musicDir.resolve("测试歌手"));
+            Files.writeString(artistBoard.resolve("同名歌 - 测试歌手 - 2010.mp3"), "fake-audio-artist");
         } catch (IOException e) {
             throw new IllegalStateException("准备测试题库失败", e);
         }
@@ -86,8 +89,11 @@ class GameApiIntegrationTest {
                 .andExpect(jsonPath("$[?(@.name=='测试板块')].singerCount").value(6))
                 .andExpect(jsonPath("$[?(@.name=='测试板块')].eraCount").value(6))
                 .andExpect(jsonPath("$[?(@.name=='测试板块')].lyricCount").value(4))
+                .andExpect(jsonPath("$[?(@.name=='测试板块')].namedAfterArtist").value(false))
                 .andExpect(jsonPath("$[?(@.name=='少歌板块')].eraCount").value(0))
                 .andExpect(jsonPath("$[?(@.name=='少歌板块')].lyricCount").value(0))
+                .andExpect(jsonPath("$[?(@.name=='少歌板块')].namedAfterArtist").value(false))
+                .andExpect(jsonPath("$[?(@.name=='测试歌手')].namedAfterArtist").value(true))
                 .andExpect(jsonPath("$[0].songs").doesNotExist());
     }
 

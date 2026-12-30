@@ -14,4 +14,13 @@ public record Board(String id, String name, List<Song> songs) {
     public Board {
         songs = List.copyOf(songs);
     }
+
+    /**
+     * 板块名是否就是板块里歌曲的歌手名（如「周杰伦」「陈奕迅」这类歌手专题）。
+     * 这种板块用于「猜歌手」会直接把答案写在脸上，选题库时应隐藏。
+     */
+    public boolean namedAfterArtist() {
+        return name != null && songs.stream()
+                .anyMatch(song -> song.artist() != null && name.equals(song.artist().trim()));
+    }
 }

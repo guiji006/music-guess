@@ -186,7 +186,8 @@ function supportsGameplay(board, gameplay) {
         return false;
     }
     if (gameplay === 'guess-singer') {
-        return board.singerCount > 0;
+        // 以歌手命名的专题板块（周杰伦、陈奕迅等）不能用来猜歌手，否则板块名就是答案。
+        return board.singerCount > 0 && !board.namedAfterArtist;
     }
     if (gameplay === 'guess-era') {
         return board.eraCount > 0;

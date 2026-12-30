@@ -24,6 +24,7 @@ public final class ApiDtos {
             int singerCount,
             int eraCount,
             int lyricCount,
+            boolean namedAfterArtist,
             Map<String, HighScore> bestByMode) {
     }
 
