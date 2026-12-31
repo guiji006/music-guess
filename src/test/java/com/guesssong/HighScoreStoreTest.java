@@ -209,4 +209,23 @@ class HighScoreStoreTest {
                     .anyMatch(name -> name.startsWith("highscores.json.broken-"));
         }
     }
+
+    @Test
+    @DisplayName("重启后仍保留接歌词最高分，简易难度的成绩独立保存")
+    void shouldReloadLyricAndEasyScores() throws Exception {
+        HighScoreStore store = newStore();
+        assertThat(store.submit("华语经典", "guess-lyric", "normal", 66, 10,
+                Instant.parse("2026-01-01T00:00:00Z"))).isTrue();
+        assertThat(store.submit("华语经典", "guess-name", "easy", 88, 10,
+                Instant.parse("2026-01-01T00:00:00Z"))).isTrue();
+
+        HighScoreStore reloaded = newStore();
+
+        assertThat(reloaded.best("华语经典", "guess-lyric", "normal").orElseThrow().score()).isEqualTo(66);
+        assertThat(reloaded.best("华语经典", "guess-name", "easy").orElseThrow().score()).isEqualTo(88);
+        assertThat(reloaded.best("华语经典", "guess-name", "normal")).isEmpty();
+        assertThat(hasMigrationBackup()).isFalse();
+        assertThat(Files.readString(file(), StandardCharsets.UTF_8))
+                .contains("华语经典|guess-lyric|normal").contains("华语经典|guess-name|easy");
+    }
 }

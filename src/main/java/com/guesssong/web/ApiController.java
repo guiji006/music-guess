@@ -83,7 +83,7 @@ public class ApiController {
         for (int i = 0; i < session.questions().size(); i++) {
             Question question = session.questions().get(i);
             questions.add(new QuestionView(i, question.song().audioUrl(), question.hintLines(),
-                    question.playStartMs() / 1000.0, question.pauseAtMs() / 1000.0));
+                    question.playStartMs() / 1000.0, question.pauseAtMs() / 1000.0, question.options()));
         }
         List<String> choices = mode.answerKind() == AnswerKind.ERA
                 ? EraBucket.codes()
@@ -151,7 +151,7 @@ public class ApiController {
 
     private String correctAnswer(GameMode mode, Question question) {
         return switch (mode.answerKind()) {
-            case TITLE -> question.song().title();
+            case TITLE, TITLE_CHOICE -> question.song().title();
             case ARTIST -> question.song().artist();
             case ERA -> question.song().eraLabel() == null
                     ? question.song().eraCode()

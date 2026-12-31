@@ -33,8 +33,8 @@ public class HighScoreStore {
     private static final Logger log = LoggerFactory.getLogger(HighScoreStore.class);
 
     private static final String SEPARATOR = "|";
-    private static final Set<String> GAMEPLAYS = Set.of("guess-name", "guess-singer", "guess-era");
-    private static final Set<String> DIFFICULTIES = Set.of("normal", "hard");
+    private static final Set<String> GAMEPLAYS = Set.of("guess-name", "guess-singer", "guess-era", "guess-lyric");
+    private static final Set<String> DIFFICULTIES = Set.of("easy", "normal", "hard");
 
     private final Path file;
     private final ObjectMapper objectMapper;

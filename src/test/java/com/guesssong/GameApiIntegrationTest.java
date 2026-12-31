@@ -6,11 +6,14 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.guesssong.game.ScoreCalculator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -98,10 +101,13 @@ class GameApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("六种玩法×难度都能开局，困难限时 10 秒、普通不限时")
+    @DisplayName("九种合法的玩法×难度都能开局：猜歌名有简易/普通/困难，其他玩法只有普通/困难")
     void shouldStartAllGameplayDifficultyCombinations() throws Exception {
-        for (String gameplay : new String[]{"guess-name", "guess-singer", "guess-era"}) {
-            for (String difficulty : new String[]{"normal", "hard"}) {
+        for (String gameplay : new String[]{"guess-name", "guess-singer", "guess-era", "guess-lyric"}) {
+            String[] difficulties = "guess-name".equals(gameplay)
+                    ? new String[]{"easy", "normal", "hard"}
+                    : new String[]{"normal", "hard"};
+            for (String difficulty : difficulties) {
                 JsonNode start = readJson(mockMvc.perform(post("/api/games")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"boardId\":\"测试板块\",\"count\":2,\"gameplay\":\"" + gameplay
@@ -113,17 +119,86 @@ class GameApiIntegrationTest {
                         .andExpect(jsonPath("$.limitSeconds").value("hard".equals(difficulty) ? 10 : 0))
                         .andExpect(jsonPath("$.questionCount").value(2))
                         .andReturn());
-                assertThat(start.get("answerKind").asText()).isEqualTo(switch (gameplay) {
-                    case "guess-singer" -> "artist";
-                    case "guess-era" -> "era";
-                    default -> "title";
-                });
+                String expectedKind = "guess-name".equals(gameplay) && "easy".equals(difficulty)
+                        ? "title-choice"
+                        : switch (gameplay) {
+                            case "guess-singer" -> "artist";
+                            case "guess-era" -> "era";
+                            case "guess-lyric" -> "lyric";
+                            default -> "title";
+                        };
+                assertThat(start.get("answerKind").asText()).isEqualTo(expectedKind);
                 assertThat(start.has("mode")).isFalse();
                 if ("guess-era".equals(gameplay)) {
                     assertThat(start.get("choices")).hasSize(5);
                 }
+                if ("title-choice".equals(expectedKind)) {
+                    for (JsonNode question : start.get("questions")) {
+                        assertThat(optionsOf(question)).hasSize(4).doesNotHaveDuplicates();
+                    }
+                } else {
+                    for (JsonNode question : start.get("questions")) {
+                        assertThat(question.get("options")).isEmpty();
+                    }
+                }
             }
         }
+    }
+
+    @Test
+    @DisplayName("简易猜歌名：四选一优先同歌手，按用时计分，成绩单独记在 easy 难度下")
+    void shouldPlayEasyChoiceGame() throws Exception {
+        JsonNode start = start("测试板块", 4, "guess-name", "easy");
+        assertThat(start.get("answerKind").asText()).isEqualTo("title-choice");
+        assertThat(start.get("difficulty").asText()).isEqualTo("easy");
+        assertThat(start.get("limitSeconds").asInt()).isZero();
+
+        JsonNode questions = start.get("questions");
+        Set<String> sameArtistTitles = Set.of(
+                "测试歌1", "测试歌2", "测试歌3", "测试歌4", "测试歌5", "测试歌6", "同名歌");
+        for (JsonNode question : questions) {
+            List<String> options = optionsOf(question);
+            String correct = titleOf(question.get("audioUrl").asText());
+            assertThat(options).hasSize(4).doesNotHaveDuplicates()
+                    .contains(correct)
+                    .allMatch(sameArtistTitles::contains);
+        }
+
+        String gameId = start.get("gameId").asText();
+        JsonNode first = questions.get(0);
+        String correctTitle = titleOf(first.get("audioUrl").asText());
+        String wrongOption = optionsOf(first).stream()
+                .filter(option -> !option.equals(correctTitle)).findFirst().orElseThrow();
+
+        mockMvc.perform(post("/api/games/{gameId}/answer", gameId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"index\":1,\"answer\":\"" + wrongOption + "\",\"elapsedMs\":1000}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.correct").value(false))
+                .andExpect(jsonPath("$.score").value(0))
+                .andExpect(jsonPath("$.answerKind").value("title-choice"));
+
+        double expectedScore = ScoreCalculator.finalScore(true, 4900, 4).doubleValue();
+        mockMvc.perform(post("/api/games/{gameId}/answer", gameId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"index\":0,\"answer\":\"" + correctTitle + "\",\"elapsedMs\":4900}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.correct").value(true))
+                .andExpect(jsonPath("$.score").value(expectedScore))
+                .andExpect(jsonPath("$.correctAnswer").value(correctTitle))
+                .andExpect(jsonPath("$.answerKind").value("title-choice"));
+        skip(gameId, 2);
+        skip(gameId, 3);
+
+        mockMvc.perform(post("/api/games/{gameId}/finish", gameId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gameplay").value("guess-name"))
+                .andExpect(jsonPath("$.difficulty").value("easy"))
+                .andExpect(jsonPath("$.answerKind").value("title-choice"))
+                .andExpect(jsonPath("$.total").value(25))
+                .andExpect(jsonPath("$.correctCount").value(1))
+                .andExpect(jsonPath("$.best.gameplay").value("guess-name"))
+                .andExpect(jsonPath("$.best.difficulty").value("easy"));
     }
 
     @Test
@@ -159,6 +234,13 @@ class GameApiIntegrationTest {
         mockMvc.perform(post("/api/games").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"boardId\":\"测试板块\",\"count\":1,\"gameplay\":\"k-pop\",\"difficulty\":\"normal\"}"))
                 .andExpect(status().isBadRequest());
+        for (String gameplay : new String[]{"guess-singer", "guess-era", "guess-lyric"}) {
+            mockMvc.perform(post("/api/games").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"boardId\":\"测试板块\",\"count\":1,\"gameplay\":\"" + gameplay
+                                    + "\",\"difficulty\":\"easy\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("简易难度只适用于猜歌名"));
+        }
     }
 
     @Test
@@ -525,5 +607,11 @@ class GameApiIntegrationTest {
             }
         }
         throw new IllegalArgumentException("测试歌词里没有这一句：" + hint);
+    }
+
+    private List<String> optionsOf(JsonNode question) {
+        List<String> options = new ArrayList<>();
+        question.get("options").forEach(node -> options.add(node.asText()));
+        return options;
     }
 }

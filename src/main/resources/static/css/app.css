@@ -668,28 +668,59 @@ code {
 }
 
 .difficulty-options {
-    display: inline-flex;
+    position: relative;
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 68px;
     align-items: center;
-    gap: 8px;
+    justify-content: flex-end;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.02);
+    overflow: hidden;
+    isolation: isolate;
+}
+
+.difficulty-thumb {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    right: 0;
+    z-index: 0;
+    width: 0;
+    border-radius: 999px;
+    background: rgba(74, 158, 232, 0.16);
+    box-shadow: inset 0 0 0 1px rgba(74, 158, 232, 0.48);
+    pointer-events: none;
+    will-change: right, width;
 }
 
 .difficulty-option {
-    min-width: 72px;
-    min-height: 44px;
-    padding: 0 16px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
+    position: relative;
+    z-index: 1;
+    min-height: 36px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 999px;
     background: transparent;
-    color: var(--text);
+    color: var(--muted);
     font-size: 14px;
     font-weight: 500;
     line-height: 1;
-    transition: border-color var(--t), background-color var(--t);
+    white-space: nowrap;
+    transition: color var(--t);
 }
 
 .difficulty-option.is-selected {
-    border-color: var(--accent);
-    background: var(--accent-soft);
+    color: var(--text);
+}
+
+@media (hover: hover) {
+    .difficulty-option:hover:not(.is-selected) {
+        color: var(--text);
+    }
 }
 
 .difficulty-hint {
@@ -928,6 +959,40 @@ code {
 }
 
 .era-option:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.title-choices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.title-choice-option {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.4;
+    text-align: center;
+    overflow-wrap: anywhere;
+    transition: border-color var(--t), background-color var(--t), opacity var(--t);
+}
+
+.title-choice-option.is-selected {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.title-choice-option:disabled {
     opacity: 0.4;
     cursor: not-allowed;
 }
@@ -1525,7 +1590,8 @@ body.is-home .toast {
 }
 
 @media (max-width: 340px) {
-    .era-option {
+    .era-option,
+    .title-choice-option {
         font-size: 12px;
     }
 }

@@ -25,6 +25,9 @@ public class Question {
     /** 歌词玩法：播到哪停（毫秒，目标句起点）。 */
     private final long pauseAtMs;
 
+    /** 简易玩法：已打乱的四个歌名选项（包含正确答案），其他玩法为空。 */
+    private final List<String> options;
+
     private boolean answered;
     private boolean skipped;
     private boolean correct;
@@ -32,11 +35,20 @@ public class Question {
     private BigDecimal score = BigDecimal.ZERO;
 
     Question(Song song) {
-        this(song, null);
+        this(song, null, List.of());
     }
 
     Question(Song song, LyricsClip clip) {
+        this(song, clip, List.of());
+    }
+
+    Question(Song song, List<String> options) {
+        this(song, null, options);
+    }
+
+    private Question(Song song, LyricsClip clip, List<String> options) {
         this.song = song;
+        this.options = options == null ? List.of() : List.copyOf(options);
         if (clip == null) {
             this.hintLines = List.of();
             this.lyricTarget = null;
@@ -68,6 +80,10 @@ public class Question {
 
     public long pauseAtMs() {
         return pauseAtMs;
+    }
+
+    public List<String> options() {
+        return options;
     }
 
     public boolean answered() {

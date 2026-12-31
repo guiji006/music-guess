@@ -1,11 +1,14 @@
 package com.guesssong.game;
 
 /**
- * 两种难度。
- * normal：普通计时计分；hard：只播放前 10 秒并锁定，答对得单题满分。
+ * 三档难度。
+ * easy：简易，猜歌名四选一，按用时计分；
+ * normal：普通计时计分；
+ * hard：只播放前 10 秒并锁定，答对得单题满分。
  */
 public enum Difficulty {
 
+    EASY("easy", false),
     NORMAL("normal", false),
     HARD("hard", true);
 

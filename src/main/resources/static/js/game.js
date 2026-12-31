@@ -12,6 +12,7 @@ const GAMEPLAY_LABELS = {
 };
 
 const DIFFICULTY_LABELS = {
+    easy: '简易',
     normal: '普通',
     hard: '困难'
 };
@@ -49,6 +50,7 @@ export class GameScreen {
             answerLabel: $('#answerLabel'),
             answerInput: $('#answerInput'),
             eraChoices: $('#eraChoices'),
+            titleChoices: $('#titleChoices'),
             lyricHint: $('#lyricHint'),
             lyricHintText: $('#lyricHintText'),
             submitBtn: $('#submitBtn'),
@@ -95,6 +97,12 @@ export class GameScreen {
                 this.chooseEra(button.dataset.era);
             }
         });
+        this.els.titleChoices.addEventListener('click', event => {
+            const button = event.target.closest('.title-choice-option');
+            if (button && !button.disabled) {
+                this.chooseTitleChoice(button.dataset.title);
+            }
+        });
         this.els.quitBtn.addEventListener('click', () => this.exit());
 
         document.addEventListener('visibilitychange', () => {
@@ -116,6 +124,7 @@ export class GameScreen {
                 finishing: false,
                 sending: false,
                 selectedEra: null,
+                selectedTitleChoice: null,
                 results: []
             };
             this.els.gameBoardName.textContent = game.boardName;
@@ -133,8 +142,10 @@ export class GameScreen {
 
     configureAnswerUi(game) {
         const kind = game.answerKind;
-        this.els.answerInput.hidden = kind === 'era';
+        const isChoice = kind === 'era' || kind === 'title-choice';
+        this.els.answerInput.hidden = isChoice;
         this.els.eraChoices.hidden = kind !== 'era';
+        this.els.titleChoices.hidden = kind !== 'title-choice';
 
         if (kind === 'artist') {
             this.els.answerLabel.textContent = '歌手';
@@ -144,6 +155,8 @@ export class GameScreen {
         } else if (kind === 'lyric') {
             this.els.answerLabel.textContent = '下一句歌词';
             this.els.answerInput.placeholder = '输入下一句歌词';
+        } else if (kind === 'title-choice') {
+            this.els.answerLabel.textContent = '选择歌名';
         } else {
             this.els.answerLabel.textContent = '歌名';
             this.els.answerInput.placeholder = '输入歌名';
@@ -161,6 +174,7 @@ export class GameScreen {
                 this.els.eraChoices.appendChild(button);
             }
         }
+        this.els.titleChoices.innerHTML = '';
     }
 
     loadQuestion(index) {
@@ -174,6 +188,7 @@ export class GameScreen {
         state.phase = 'idle';
         state.sending = false;
         state.selectedEra = null;
+        state.selectedTitleChoice = null;
 
         this.timer.reset();
         this.audio.reset();
@@ -210,7 +225,8 @@ export class GameScreen {
         this.els.submitBtn.disabled = true;
         this.els.skipBtn.disabled = false;
         this.els.nextBtn.hidden = true;
-        this.setEraDisabled(true);
+        this.renderTitleChoices(question);
+        this.setChoicesDisabled(true);
         this.resetEraSelection();
     }
 
@@ -227,13 +243,42 @@ export class GameScreen {
         });
     }
 
+    setTitleChoicesDisabled(disabled) {
+        this.els.titleChoices.querySelectorAll('.title-choice-option').forEach(button => {
+            button.disabled = disabled;
+        });
+    }
+
+    setChoicesDisabled(disabled) {
+        this.setEraDisabled(disabled);
+        this.setTitleChoicesDisabled(disabled);
+    }
+
+    renderTitleChoices(question) {
+        this.els.titleChoices.innerHTML = '';
+        if (!this.state || this.state.game.answerKind !== 'title-choice') {
+            return;
+        }
+        for (const title of question.options || []) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'title-choice-option';
+            button.dataset.title = title;
+            button.setAttribute('aria-pressed', 'false');
+            button.textContent = title;
+            this.els.titleChoices.appendChild(button);
+        }
+    }
+
     updateSubmitState() {
         const state = this.state;
         if (!state) {
             return;
         }
         const canSubmitPhase = state.phase === 'paused' || state.phase === 'limited' || state.phase === 'ended';
-        const hasAnswer = state.game.answerKind !== 'era' || Boolean(state.selectedEra);
+        const kind = state.game.answerKind;
+        const hasAnswer = kind === 'era' ? Boolean(state.selectedEra)
+            : (kind === 'title-choice' ? Boolean(state.selectedTitleChoice) : true);
         this.els.submitBtn.disabled = !(canSubmitPhase && hasAnswer && !state.sending && !state.finishing);
     }
 
@@ -295,8 +340,8 @@ export class GameScreen {
         this.els.playBtn.setAttribute('aria-label', '暂停');
         this.els.playHint.textContent = '播放中';
         this.timer.start();
-        if (state.game.answerKind === 'era') {
-            this.setEraDisabled(false);
+        if (state.game.answerKind === 'era' || state.game.answerKind === 'title-choice') {
+            this.setChoicesDisabled(false);
         }
         this.updateSubmitState();
 
@@ -312,7 +357,7 @@ export class GameScreen {
             this.els.playBtn.setAttribute('aria-label', '播放');
             this.els.playHint.textContent = previousPhase === 'paused' ? '已暂停' : '点击播放';
             if (previousPhase === 'idle') {
-                this.setEraDisabled(true);
+                this.setChoicesDisabled(true);
             }
             this.updateSubmitState();
             toast('浏览器没能播放音频，请检查音量后再点一次播放');
@@ -332,7 +377,7 @@ export class GameScreen {
         this.els.playBtn.disabled = false;
         this.els.playHint.textContent = '已暂停';
         this.updateSubmitState();
-        if (state.game.answerKind !== 'era') {
+        if (state.game.answerKind !== 'era' && state.game.answerKind !== 'title-choice') {
             this.els.answerInput.focus({ preventScroll: true });
         }
     }
@@ -351,7 +396,7 @@ export class GameScreen {
             ? '已唱完两句，请接下一句'
             : `已播满 ${state.game.limitSeconds} 秒`;
         this.updateSubmitState();
-        if (state.game.answerKind !== 'era') {
+        if (state.game.answerKind !== 'era' && state.game.answerKind !== 'title-choice') {
             this.els.answerInput.focus({ preventScroll: true });
         }
     }
@@ -368,7 +413,7 @@ export class GameScreen {
         this.els.playBtn.setAttribute('aria-label', '播放');
         this.els.playHint.textContent = '播放结束';
         this.updateSubmitState();
-        if (state.game.answerKind !== 'era') {
+        if (state.game.answerKind !== 'era' && state.game.answerKind !== 'title-choice') {
             this.els.answerInput.focus({ preventScroll: true });
         }
     }
@@ -394,6 +439,25 @@ export class GameScreen {
         this.updateSubmitState();
     }
 
+    chooseTitleChoice(title) {
+        const state = this.state;
+        if (!state || state.game.answerKind !== 'title-choice' || state.sending
+                || state.phase === 'revealed' || state.phase === 'idle' || state.phase === 'skipping') {
+            return;
+        }
+        const buttons = Array.from(this.els.titleChoices.querySelectorAll('.title-choice-option'));
+        if (!buttons.some(button => button.dataset.title === title)) {
+            return;
+        }
+        state.selectedTitleChoice = title;
+        buttons.forEach(button => {
+            const selected = button.dataset.title === title;
+            button.classList.toggle('is-selected', selected);
+            button.setAttribute('aria-pressed', String(selected));
+        });
+        this.updateSubmitState();
+    }
+
     async submitAnswer() {
         const state = this.state;
         if (!state || state.sending || state.finishing || state.phase === 'revealed' || state.phase === 'skipping') {
@@ -411,6 +475,12 @@ export class GameScreen {
                 return;
             }
             answer = state.selectedEra;
+        } else if (state.game.answerKind === 'title-choice') {
+            if (!state.selectedTitleChoice) {
+                toast('先选择一个歌名');
+                return;
+            }
+            answer = state.selectedTitleChoice;
         } else {
             answer = this.els.answerInput.value.trim();
             if (!answer) {
@@ -429,7 +499,7 @@ export class GameScreen {
         this.els.submitBtn.disabled = true;
         this.els.skipBtn.disabled = true;
         this.els.answerInput.disabled = true;
-        this.setEraDisabled(true);
+        this.setChoicesDisabled(true);
 
         try {
             const result = await api.answer(state.game.gameId, {
@@ -451,7 +521,7 @@ export class GameScreen {
             state.sending = false;
             this.els.skipBtn.disabled = false;
             this.els.answerInput.disabled = false;
-            this.setEraDisabled(false);
+            this.setChoicesDisabled(false);
             this.updateSubmitState();
         }
     }
@@ -479,7 +549,7 @@ export class GameScreen {
         this.els.submitBtn.disabled = true;
         this.els.skipBtn.disabled = true;
         this.els.answerInput.disabled = true;
-        this.setEraDisabled(true);
+        this.setChoicesDisabled(true);
 
         try {
             const result = await api.skip(state.game.gameId, state.index);
@@ -499,7 +569,7 @@ export class GameScreen {
             this.els.skipBtn.disabled = false;
             this.els.answerInput.disabled = false;
             this.els.playBtn.disabled = false;
-            this.setEraDisabled(phaseBefore === 'idle');
+            this.setChoicesDisabled(phaseBefore === 'idle');
 
             if (phaseBefore === 'playing') {
                 this.els.playBtn.classList.add('is-playing');

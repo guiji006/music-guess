@@ -11,11 +11,13 @@ const GAMEPLAY_LABELS = {
 };
 
 const DIFFICULTY_LABELS = {
+    easy: '简易',
     normal: '普通',
     hard: '困难'
 };
 
 const DIFFICULTY_HINTS = {
+    easy: '四选一，按用时计分，不限播放时长',
     normal: '按用时计分，不限播放时长',
     hard: '只播前 10 秒，答对得单题满分'
 };
@@ -46,6 +48,7 @@ const state = {
 
 const els = {};
 let rulesReturnFocus = null;
+let difficultyLayout = null;
 
 function init() {
     [
@@ -67,6 +70,7 @@ function init() {
     applySelections();
     updateLibraryMeta();
     loadBoards();
+    window.addEventListener('resize', () => layoutDifficulty(false));
 }
 
 function bindEvents() {
@@ -224,7 +228,9 @@ function renderBoards() {
         return;
     }
 
-    const supported = boards.filter(board => supportsGameplay(board, state.gameplay));
+    const supported = boards
+        .filter(board => supportsGameplay(board, state.gameplay))
+        .sort((a, b) => Array.from(b.name || '').length - Array.from(a.name || '').length);
     els.homeEmpty.hidden = supported.length > 0;
     els.boardGrid.hidden = supported.length === 0;
     els.homeHint.hidden = supported.length > 0;
@@ -261,18 +267,79 @@ function renderBoards() {
 }
 
 function applySelections() {
+    if (state.gameplay !== 'guess-name' && state.difficulty === 'easy') {
+        state.difficulty = 'normal';
+    }
     els.gameplayOptions.querySelectorAll('.gameplay-card').forEach(card => {
         const selected = card.dataset.gameplay === state.gameplay;
         card.classList.toggle('is-selected', selected);
         card.setAttribute('aria-pressed', String(selected));
     });
     els.difficultyOptions.querySelectorAll('.difficulty-option').forEach(button => {
+        if (button.dataset.difficulty === 'easy') {
+            button.hidden = state.gameplay !== 'guess-name';
+        }
         const selected = button.dataset.difficulty === state.difficulty;
         button.classList.toggle('is-selected', selected);
         button.setAttribute('aria-pressed', String(selected));
     });
     els.difficultyHint.textContent = DIFFICULTY_HINTS[state.difficulty];
     updateLibraryMeta();
+    layoutDifficulty(true);
+}
+
+/**
+ * 难度切换的滑动标签。选中底色从旧位置横向拉伸覆盖两端，再收拢到新位置；
+ * 切到其他玩法隐藏「简易」时，胶囊宽度也同步伸缩。
+ */
+function layoutDifficulty(animate) {
+    const options = els.difficultyOptions;
+    const thumb = options && options.querySelector('.difficulty-thumb');
+    if (!thumb) {
+        return;
+    }
+    const visible = Array.from(options.querySelectorAll('.difficulty-option'))
+        .filter(button => !button.hidden);
+    const target = visible.find(button => button.dataset.difficulty === state.difficulty) || visible[0];
+    if (!target) {
+        return;
+    }
+
+    options.getAnimations().forEach(animation => animation.cancel());
+    thumb.getAnimations().forEach(animation => animation.cancel());
+
+    const optionsRect = options.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    const style = getComputedStyle(options);
+    const borderRight = parseFloat(style.borderRightWidth) || 0;
+    const right = optionsRect.right - borderRight - targetRect.right;
+    const width = targetRect.width;
+    const containerWidth = optionsRect.width;
+    const previous = difficultyLayout;
+
+    thumb.style.right = `${right}px`;
+    thumb.style.width = `${width}px`;
+    difficultyLayout = { right, width, containerWidth };
+
+    const reduceMotion = window.matchMedia
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!animate || !previous || reduceMotion) {
+        return;
+    }
+    const unionRight = Math.min(previous.right, right);
+    const unionEnd = Math.max(previous.right + previous.width, right + width);
+    thumb.animate([
+        { right: `${previous.right}px`, width: `${previous.width}px` },
+        { right: `${unionRight}px`, width: `${unionEnd - unionRight}px`, offset: 0.46 },
+        { right: `${right}px`, width: `${width}px` }
+    ], { duration: 280, easing: 'cubic-bezier(0.22, 0.8, 0.24, 1)' });
+
+    if (Math.abs(previous.containerWidth - containerWidth) > 0.5) {
+        options.animate([
+            { width: `${previous.containerWidth}px` },
+            { width: `${containerWidth}px` }
+        ], { duration: 280, easing: 'cubic-bezier(0.22, 0.8, 0.24, 1)' });
+    }
 }
 
 function updateLibraryMeta() {
@@ -286,13 +353,17 @@ function selectGameplay(gameplay) {
         return;
     }
     state.gameplay = gameplay;
+    if (gameplay !== 'guess-name' && state.difficulty === 'easy') {
+        state.difficulty = 'normal';
+    }
     state.board = null;
     applySelections();
     renderBoards();
 }
 
 function selectDifficulty(difficulty) {
-    if (!DIFFICULTY_LABELS[difficulty] || difficulty === state.difficulty) {
+    if (!DIFFICULTY_LABELS[difficulty] || difficulty === state.difficulty
+            || (difficulty === 'easy' && state.gameplay !== 'guess-name')) {
         return;
     }
     state.difficulty = difficulty;

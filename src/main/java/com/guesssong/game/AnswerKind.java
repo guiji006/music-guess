@@ -6,6 +6,7 @@ package com.guesssong.game;
 public enum AnswerKind {
 
     TITLE("title"),
+    TITLE_CHOICE("title-choice"),
     ARTIST("artist"),
     ERA("era"),
     LYRIC("lyric");

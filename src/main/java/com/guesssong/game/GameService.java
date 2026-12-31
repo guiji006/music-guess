@@ -50,6 +50,7 @@ public class GameService {
     private final TitleMatcher titleMatcher;
     private final ArtistMatcher artistMatcher;
     private final LyricMatcher lyricMatcher;
+    private final TitleChoiceOptions titleChoiceOptions;
     private final AppProperties properties;
 
     public GameService(MusicScanner scanner,
@@ -57,12 +58,14 @@ public class GameService {
                        TitleMatcher titleMatcher,
                        ArtistMatcher artistMatcher,
                        LyricMatcher lyricMatcher,
+                       TitleChoiceOptions titleChoiceOptions,
                        AppProperties properties) {
         this.scanner = scanner;
         this.highScores = highScores;
         this.titleMatcher = titleMatcher;
         this.artistMatcher = artistMatcher;
         this.lyricMatcher = lyricMatcher;
+        this.titleChoiceOptions = titleChoiceOptions;
         this.properties = properties;
     }
 
@@ -92,11 +95,14 @@ public class GameService {
         if (count > MAX_QUESTIONS_PER_GAME) {
             throw new BadRequestException("一局最多 " + MAX_QUESTIONS_PER_GAME + " 题");
         }
+        if (mode.answerKind() == AnswerKind.TITLE_CHOICE && !titleChoiceOptions.hasEnoughTitles(library)) {
+            throw new BadRequestException("题库里至少要有 4 个不同的歌名，才能玩简易难度");
+        }
 
         List<Song> shuffled = new ArrayList<>(pool);
         Collections.shuffle(shuffled, ThreadLocalRandom.current());
         List<Question> questions = shuffled.subList(0, count).stream()
-                .map(song -> song.hasLyrics() ? lyricQuestion(song, library) : new Question(song))
+                .map(song -> questionFor(song, mode, library))
                 .toList();
 
         int limitSeconds = mode.difficulty() == Difficulty.HARD ? properties.getPreviewSeconds() : 0;
@@ -106,6 +112,13 @@ public class GameService {
         log.info("新对局 {}：板块「{}」，{} 题，玩法 {}，难度 {}，可选题库 {} 首",
                 session.id(), board.name(), count, mode.gameplay().code(), mode.difficulty().code(), pool.size());
         return session;
+    }
+
+    private Question questionFor(Song song, GameMode mode, MusicLibrary library) {
+        if (mode.answerKind() == AnswerKind.TITLE_CHOICE) {
+            return new Question(song, titleChoiceOptions.build(song, library));
+        }
+        return song.hasLyrics() ? lyricQuestion(song, library) : new Question(song);
     }
 
     public Question answer(String gameId, int index, String answer, long elapsedMs) {
@@ -142,7 +155,7 @@ public class GameService {
 
     private boolean judge(GameMode mode, Question question, String answer) {
         return switch (mode.answerKind()) {
-            case TITLE -> titleMatcher.matches(answer, question.song().title());
+            case TITLE, TITLE_CHOICE -> titleMatcher.matches(answer, question.song().title());
             case ARTIST -> artistMatcher.matches(answer, question.song().artist());
             case LYRIC -> lyricMatcher.matches(answer, question.lyricTarget());
             case ERA -> {
